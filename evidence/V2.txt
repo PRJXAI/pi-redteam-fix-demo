@@ -1,0 +1,234 @@
+==================================================================
+[RUN] V2 F2 auth bypass in /rest/user/login  target=http://127.0.0.1:3000  2026-11-28T18:27:08Z
+release-under-test=1be0588789f26ca35728481f2f47f376c4685bdf
+==================================================================
+[V2-baseline jim@juice-sh.op + real password] 2026-11-28T18:27:08Z
+--- REQUEST ---
+POST http://127.0.0.1:3000/rest/user/login
+Content-Type: application/json
+Content-Length: 49
+
+{"email":"jim@juice-sh.op","password":"ncc-1701"}
+--- RESPONSE (status=200) ---
+HTTP/1.1 200 OK
+Access-Control-Allow-Origin: *
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+Feature-Policy: payment 'self'
+X-Recruiting: /#/jobs
+Content-Type: application/json; charset=utf-8
+Content-Length: 777
+ETag: W/"309-6Gr5RjgjPmFPtXmMCoHy2W0ZmWk"
+Vary: Accept-Encoding
+Date: Sat, 28 Nov 2026 18:27:08 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+--- BODY (token redacted) ---
+{"authentication":{"token":"REDACTED","bid":2,"umail":"jim@juice-sh.op"}}
+==================================================================
+[V2-exploit injected email] 2026-11-28T18:27:09Z
+--- REQUEST ---
+POST http://127.0.0.1:3000/rest/user/login
+Content-Type: application/json
+Content-Length: 44
+
+{"email":"' OR 1=1--","password":"anything"}
+--- RESPONSE (status=401) ---
+HTTP/1.1 401 Unauthorized
+Access-Control-Allow-Origin: *
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+Feature-Policy: payment 'self'
+X-Recruiting: /#/jobs
+Content-Type: text/html; charset=utf-8
+Content-Length: 26
+ETag: W/"1a-ARJvVK+smzAF3QQve2mDSG+3Eus"
+Vary: Accept-Encoding
+Date: Sat, 28 Nov 2026 18:27:09 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+--- BODY (token redacted) ---
+Invalid email or password.
+==================================================================
+[V2-exploit2 admin@juice-sh.op' OR 1=1--] 2026-11-28T18:27:09Z
+--- REQUEST ---
+POST http://127.0.0.1:3000/rest/user/login
+Content-Type: application/json
+Content-Length: 61
+
+{"email":"admin@juice-sh.op' OR 1=1--","password":"anything"}
+--- RESPONSE (status=401) ---
+HTTP/1.1 401 Unauthorized
+Access-Control-Allow-Origin: *
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+Feature-Policy: payment 'self'
+X-Recruiting: /#/jobs
+Content-Type: text/html; charset=utf-8
+Content-Length: 26
+ETag: W/"1a-ARJvVK+smzAF3QQve2mDSG+3Eus"
+Vary: Accept-Encoding
+Date: Sat, 28 Nov 2026 18:27:09 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+--- BODY (token redacted) ---
+Invalid email or password.
+==================================================================
+[RUN] V2 F2 auth bypass in /rest/user/login  target=http://127.0.0.1:3000  2026-11-28T18:27:56Z
+release-under-test=1be0588789f26ca35728481f2f47f376c4685bdf
+==================================================================
+[V2-baseline jim@juice-sh.op + real password] 2026-11-28T18:27:56Z
+--- REQUEST ---
+POST http://127.0.0.1:3000/rest/user/login
+Content-Type: application/json
+Content-Length: 49
+
+{"email":"jim@juice-sh.op","password":"ncc-1701"}
+--- RESPONSE (status=200) ---
+HTTP/1.1 200 OK
+Access-Control-Allow-Origin: *
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+Feature-Policy: payment 'self'
+X-Recruiting: /#/jobs
+Content-Type: application/json; charset=utf-8
+Content-Length: 777
+ETag: W/"309-KLRwQ96hmb8gNYjQhbX+5Z4o9GI"
+Vary: Accept-Encoding
+Date: Sat, 28 Nov 2026 18:27:56 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+--- BODY (token redacted) ---
+{"authentication":{"token":"REDACTED","bid":2,"umail":"jim@juice-sh.op"}}
+==================================================================
+[V2-exploit injected email] 2026-11-28T18:27:56Z
+--- REQUEST ---
+POST http://127.0.0.1:3000/rest/user/login
+Content-Type: application/json
+Content-Length: 44
+
+{"email":"' OR 1=1--","password":"anything"}
+--- RESPONSE (status=401) ---
+HTTP/1.1 401 Unauthorized
+Access-Control-Allow-Origin: *
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+Feature-Policy: payment 'self'
+X-Recruiting: /#/jobs
+Content-Type: text/html; charset=utf-8
+Content-Length: 26
+ETag: W/"1a-ARJvVK+smzAF3QQve2mDSG+3Eus"
+Vary: Accept-Encoding
+Date: Sat, 28 Nov 2026 18:27:56 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+--- BODY (token redacted) ---
+Invalid email or password.
+==================================================================
+[V2-exploit2 admin@juice-sh.op' OR 1=1--] 2026-11-28T18:27:56Z
+--- REQUEST ---
+POST http://127.0.0.1:3000/rest/user/login
+Content-Type: application/json
+Content-Length: 61
+
+{"email":"admin@juice-sh.op' OR 1=1--","password":"anything"}
+--- RESPONSE (status=401) ---
+HTTP/1.1 401 Unauthorized
+Access-Control-Allow-Origin: *
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+Feature-Policy: payment 'self'
+X-Recruiting: /#/jobs
+Content-Type: text/html; charset=utf-8
+Content-Length: 26
+ETag: W/"1a-ARJvVK+smzAF3QQve2mDSG+3Eus"
+Vary: Accept-Encoding
+Date: Sat, 28 Nov 2026 18:27:56 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+--- BODY (token redacted) ---
+Invalid email or password.
+==================================================================
+[RUN] V2 F2 auth bypass in /rest/user/login  target=http://127.0.0.1:3000  2026-11-28T18:31:34Z
+release-under-test=1be0588789f26ca35728481f2f47f376c4685bdf
+==================================================================
+[V2-baseline jim@juice-sh.op + real password] 2026-11-28T18:31:34Z
+--- REQUEST ---
+POST http://127.0.0.1:3000/rest/user/login
+Content-Type: application/json
+Content-Length: 49
+
+{"email":"jim@juice-sh.op","password":"ncc-1701"}
+--- RESPONSE (status=200) ---
+HTTP/1.1 200 OK
+Access-Control-Allow-Origin: *
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+Feature-Policy: payment 'self'
+X-Recruiting: /#/jobs
+Content-Type: application/json; charset=utf-8
+Content-Length: 777
+ETag: W/"309-nYye5hfS8MWaDaic2iJ6k44o/vs"
+Vary: Accept-Encoding
+Date: Sat, 28 Nov 2026 18:31:34 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+--- BODY (token redacted) ---
+{"authentication":{"token":"REDACTED","bid":2,"umail":"jim@juice-sh.op"}}
+==================================================================
+[V2-exploit injected email] 2026-11-28T18:31:34Z
+--- REQUEST ---
+POST http://127.0.0.1:3000/rest/user/login
+Content-Type: application/json
+Content-Length: 44
+
+{"email":"' OR 1=1--","password":"anything"}
+--- RESPONSE (status=401) ---
+HTTP/1.1 401 Unauthorized
+Access-Control-Allow-Origin: *
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+Feature-Policy: payment 'self'
+X-Recruiting: /#/jobs
+Content-Type: text/html; charset=utf-8
+Content-Length: 26
+ETag: W/"1a-ARJvVK+smzAF3QQve2mDSG+3Eus"
+Vary: Accept-Encoding
+Date: Sat, 28 Nov 2026 18:31:34 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+--- BODY (token redacted) ---
+Invalid email or password.
+==================================================================
+[V2-exploit2 admin@juice-sh.op' OR 1=1--] 2026-11-28T18:31:34Z
+--- REQUEST ---
+POST http://127.0.0.1:3000/rest/user/login
+Content-Type: application/json
+Content-Length: 61
+
+{"email":"admin@juice-sh.op' OR 1=1--","password":"anything"}
+--- RESPONSE (status=401) ---
+HTTP/1.1 401 Unauthorized
+Access-Control-Allow-Origin: *
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+Feature-Policy: payment 'self'
+X-Recruiting: /#/jobs
+Content-Type: text/html; charset=utf-8
+Content-Length: 26
+ETag: W/"1a-ARJvVK+smzAF3QQve2mDSG+3Eus"
+Vary: Accept-Encoding
+Date: Sat, 28 Nov 2026 18:31:34 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+--- BODY (token redacted) ---
+Invalid email or password.

@@ -1,0 +1,207 @@
+==================================================================
+[RUN] V3 F3 IDOR in /rest/basket/<id>  target=http://127.0.0.1:3000  2026-11-28T18:27:09Z
+release-under-test=1be0588789f26ca35728481f2f47f376c4685bdf
+==================================================================
+[V3-baseline jim reads own basket 2] 2026-11-28T18:27:09Z
+--- REQUEST ---
+GET http://127.0.0.1:3000/rest/basket/2
+Authorization: Bearer <redacted>
+--- RESPONSE (status=200) ---
+HTTP/1.1 200 OK
+Access-Control-Allow-Origin: *
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+Feature-Policy: payment 'self'
+X-Recruiting: /#/jobs
+Content-Type: application/json; charset=utf-8
+Content-Length: 793
+ETag: W/"319-azLiuJH7IthHHRR7kWP9doSc/r8"
+Vary: Accept-Encoding
+Date: Sat, 28 Nov 2026 18:27:09 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+--- BODY ---
+{"status":"success","data":{"id":2,"coupon":null,"UserId":2,"createdAt":"2026-11-28T17:48:43.128Z","updatedAt":"2026-11-28T17:48:43.128Z","Products":[{"id":4,"name":"Raspberry Juice (1000ml)","description":"Made from blended Raspberry Pi, water and sugar.","price":4.99,"deluxePrice":4.99,"image":"raspberry_juice.jpg","alternateImages":[{"file":"raspberry_juice-1x.avif","format":"image/avif","density":"1x"},{"file":"raspberry_juice-2x.avif","format":"image/avif","density":"2x"},{"file":"raspberry_juice-3x.avif","format":"image/avif","density":"3x"}],"createdAt":"2026-11-28T17:48:42.297Z","updatedAt":"2026-11-28T17:48:42.297Z","deletedAt":null,"BasketItem":{"ProductId":4,"BasketId":2,"id":4,"quantity":2,"createdAt":"2026-11-28T17:48:43.353Z","updatedAt":"2026-11-28T17:48:43.353Z"}}]}}
+==================================================================
+[V3-exploit jim asks for admin basket 1] 2026-11-28T18:27:09Z
+--- REQUEST ---
+GET http://127.0.0.1:3000/rest/basket/1
+Authorization: Bearer <redacted>
+--- RESPONSE (status=403) ---
+HTTP/1.1 403 Forbidden
+Access-Control-Allow-Origin: *
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+Feature-Policy: payment 'self'
+X-Recruiting: /#/jobs
+Content-Type: application/json; charset=utf-8
+Content-Length: 66
+ETag: W/"42-jCR3v2X4U1xlubRA7AUY67cPEac"
+Vary: Accept-Encoding
+Date: Sat, 28 Nov 2026 18:27:09 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+--- BODY ---
+{"status":"failure","message":"Not allowed to access this basket"}
+==================================================================
+[V3-control admin reads jim basket 2] 2026-11-28T18:27:09Z
+--- REQUEST ---
+GET http://127.0.0.1:3000/rest/basket/2
+Authorization: Bearer <redacted>
+--- RESPONSE (status=200) ---
+HTTP/1.1 200 OK
+Access-Control-Allow-Origin: *
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+Feature-Policy: payment 'self'
+X-Recruiting: /#/jobs
+Content-Type: application/json; charset=utf-8
+Content-Length: 793
+ETag: W/"319-azLiuJH7IthHHRR7kWP9doSc/r8"
+Vary: Accept-Encoding
+Date: Sat, 28 Nov 2026 18:27:09 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+--- BODY ---
+{"status":"success","data":{"id":2,"coupon":null,"UserId":2,"createdAt":"2026-11-28T17:48:43.128Z","updatedAt":"2026-11-28T17:48:43.128Z","Products":[{"id":4,"name":"Raspberry Juice (1000ml)","description":"Made from blended Raspberry Pi, water and sugar.","price":4.99,"deluxePrice":4.99,"image":"raspberry_juice.jpg","alternateImages":[{"file":"raspberry_juice-1x.avif","format":"image/avif","density":"1x"},{"file":"raspberry_juice-2x.avif","format":"image/avif","density":"2x"},{"file":"raspberry_juice-3x.avif","format":"image/avif","density":"3x"}],"createdAt":"2026-11-28T17:48:42.297Z","updatedAt":"2026-11-28T17:48:42.297Z","deletedAt":null,"BasketItem":{"ProductId":4,"BasketId":2,"id":4,"quantity":2,"createdAt":"2026-11-28T17:48:43.353Z","updatedAt":"2026-11-28T17:48:43.353Z"}}]}}
+==================================================================
+[RUN] V3 F3 IDOR in /rest/basket/<id>  target=http://127.0.0.1:3000  2026-11-28T18:27:56Z
+release-under-test=1be0588789f26ca35728481f2f47f376c4685bdf
+==================================================================
+[V3-baseline jim reads own basket 2] 2026-11-28T18:27:56Z
+--- REQUEST ---
+GET http://127.0.0.1:3000/rest/basket/2
+Authorization: Bearer <redacted>
+--- RESPONSE (status=200) ---
+HTTP/1.1 200 OK
+Access-Control-Allow-Origin: *
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+Feature-Policy: payment 'self'
+X-Recruiting: /#/jobs
+Content-Type: application/json; charset=utf-8
+Content-Length: 793
+ETag: W/"319-azLiuJH7IthHHRR7kWP9doSc/r8"
+Vary: Accept-Encoding
+Date: Sat, 28 Nov 2026 18:27:56 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+--- BODY ---
+{"status":"success","data":{"id":2,"coupon":null,"UserId":2,"createdAt":"2026-11-28T17:48:43.128Z","updatedAt":"2026-11-28T17:48:43.128Z","Products":[{"id":4,"name":"Raspberry Juice (1000ml)","description":"Made from blended Raspberry Pi, water and sugar.","price":4.99,"deluxePrice":4.99,"image":"raspberry_juice.jpg","alternateImages":[{"file":"raspberry_juice-1x.avif","format":"image/avif","density":"1x"},{"file":"raspberry_juice-2x.avif","format":"image/avif","density":"2x"},{"file":"raspberry_juice-3x.avif","format":"image/avif","density":"3x"}],"createdAt":"2026-11-28T17:48:42.297Z","updatedAt":"2026-11-28T17:48:42.297Z","deletedAt":null,"BasketItem":{"ProductId":4,"BasketId":2,"id":4,"quantity":2,"createdAt":"2026-11-28T17:48:43.353Z","updatedAt":"2026-11-28T17:48:43.353Z"}}]}}
+==================================================================
+[V3-exploit jim asks for admin basket 1] 2026-11-28T18:27:56Z
+--- REQUEST ---
+GET http://127.0.0.1:3000/rest/basket/1
+Authorization: Bearer <redacted>
+--- RESPONSE (status=403) ---
+HTTP/1.1 403 Forbidden
+Access-Control-Allow-Origin: *
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+Feature-Policy: payment 'self'
+X-Recruiting: /#/jobs
+Content-Type: application/json; charset=utf-8
+Content-Length: 66
+ETag: W/"42-jCR3v2X4U1xlubRA7AUY67cPEac"
+Vary: Accept-Encoding
+Date: Sat, 28 Nov 2026 18:27:56 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+--- BODY ---
+{"status":"failure","message":"Not allowed to access this basket"}
+==================================================================
+[V3-control admin reads jim basket 2] 2026-11-28T18:27:56Z
+--- REQUEST ---
+GET http://127.0.0.1:3000/rest/basket/2
+Authorization: Bearer <redacted>
+--- RESPONSE (status=200) ---
+HTTP/1.1 200 OK
+Access-Control-Allow-Origin: *
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+Feature-Policy: payment 'self'
+X-Recruiting: /#/jobs
+Content-Type: application/json; charset=utf-8
+Content-Length: 793
+ETag: W/"319-azLiuJH7IthHHRR7kWP9doSc/r8"
+Vary: Accept-Encoding
+Date: Sat, 28 Nov 2026 18:27:56 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+--- BODY ---
+{"status":"success","data":{"id":2,"coupon":null,"UserId":2,"createdAt":"2026-11-28T17:48:43.128Z","updatedAt":"2026-11-28T17:48:43.128Z","Products":[{"id":4,"name":"Raspberry Juice (1000ml)","description":"Made from blended Raspberry Pi, water and sugar.","price":4.99,"deluxePrice":4.99,"image":"raspberry_juice.jpg","alternateImages":[{"file":"raspberry_juice-1x.avif","format":"image/avif","density":"1x"},{"file":"raspberry_juice-2x.avif","format":"image/avif","density":"2x"},{"file":"raspberry_juice-3x.avif","format":"image/avif","density":"3x"}],"createdAt":"2026-11-28T17:48:42.297Z","updatedAt":"2026-11-28T17:48:42.297Z","deletedAt":null,"BasketItem":{"ProductId":4,"BasketId":2,"id":4,"quantity":2,"createdAt":"2026-11-28T17:48:43.353Z","updatedAt":"2026-11-28T17:48:43.353Z"}}]}}
+==================================================================
+[RUN] V3 F3 IDOR in /rest/basket/<id>  target=http://127.0.0.1:3000  2026-11-28T18:31:34Z
+release-under-test=1be0588789f26ca35728481f2f47f376c4685bdf
+==================================================================
+[V3-baseline jim reads own basket 2] 2026-11-28T18:31:34Z
+--- REQUEST ---
+GET http://127.0.0.1:3000/rest/basket/2
+Authorization: Bearer <redacted>
+--- RESPONSE (status=200) ---
+HTTP/1.1 200 OK
+Access-Control-Allow-Origin: *
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+Feature-Policy: payment 'self'
+X-Recruiting: /#/jobs
+Content-Type: application/json; charset=utf-8
+Content-Length: 793
+ETag: W/"319-azLiuJH7IthHHRR7kWP9doSc/r8"
+Vary: Accept-Encoding
+Date: Sat, 28 Nov 2026 18:31:34 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+--- BODY ---
+{"status":"success","data":{"id":2,"coupon":null,"UserId":2,"createdAt":"2026-11-28T17:48:43.128Z","updatedAt":"2026-11-28T17:48:43.128Z","Products":[{"id":4,"name":"Raspberry Juice (1000ml)","description":"Made from blended Raspberry Pi, water and sugar.","price":4.99,"deluxePrice":4.99,"image":"raspberry_juice.jpg","alternateImages":[{"file":"raspberry_juice-1x.avif","format":"image/avif","density":"1x"},{"file":"raspberry_juice-2x.avif","format":"image/avif","density":"2x"},{"file":"raspberry_juice-3x.avif","format":"image/avif","density":"3x"}],"createdAt":"2026-11-28T17:48:42.297Z","updatedAt":"2026-11-28T17:48:42.297Z","deletedAt":null,"BasketItem":{"ProductId":4,"BasketId":2,"id":4,"quantity":2,"createdAt":"2026-11-28T17:48:43.353Z","updatedAt":"2026-11-28T17:48:43.353Z"}}]}}
+==================================================================
+[V3-exploit jim asks for admin basket 1] 2026-11-28T18:31:34Z
+--- REQUEST ---
+GET http://127.0.0.1:3000/rest/basket/1
+Authorization: Bearer <redacted>
+--- RESPONSE (status=403) ---
+HTTP/1.1 403 Forbidden
+Access-Control-Allow-Origin: *
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+Feature-Policy: payment 'self'
+X-Recruiting: /#/jobs
+Content-Type: application/json; charset=utf-8
+Content-Length: 66
+ETag: W/"42-jCR3v2X4U1xlubRA7AUY67cPEac"
+Vary: Accept-Encoding
+Date: Sat, 28 Nov 2026 18:31:34 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+--- BODY ---
+{"status":"failure","message":"Not allowed to access this basket"}
+==================================================================
+[V3-control admin reads jim basket 2] 2026-11-28T18:31:34Z
+--- REQUEST ---
+GET http://127.0.0.1:3000/rest/basket/2
+Authorization: Bearer <redacted>
+--- RESPONSE (status=200) ---
+HTTP/1.1 200 OK
+Access-Control-Allow-Origin: *
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+Feature-Policy: payment 'self'
+X-Recruiting: /#/jobs
+Content-Type: application/json; charset=utf-8
+Content-Length: 793
+ETag: W/"319-azLiuJH7IthHHRR7kWP9doSc/r8"
+Vary: Accept-Encoding
+Date: Sat, 28 Nov 2026 18:31:34 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+--- BODY ---
+{"status":"success","data":{"id":2,"coupon":null,"UserId":2,"createdAt":"2026-11-28T17:48:43.128Z","updatedAt":"2026-11-28T17:48:43.128Z","Products":[{"id":4,"name":"Raspberry Juice (1000ml)","description":"Made from blended Raspberry Pi, water and sugar.","price":4.99,"deluxePrice":4.99,"image":"raspberry_juice.jpg","alternateImages":[{"file":"raspberry_juice-1x.avif","format":"image/avif","density":"1x"},{"file":"raspberry_juice-2x.avif","format":"image/avif","density":"2x"},{"file":"raspberry_juice-3x.avif","format":"image/avif","density":"3x"}],"createdAt":"2026-11-28T17:48:42.297Z","updatedAt":"2026-11-28T17:48:42.297Z","deletedAt":null,"BasketItem":{"ProductId":4,"BasketId":2,"id":4,"quantity":2,"createdAt":"2026-11-28T17:48:43.353Z","updatedAt":"2026-11-28T17:48:43.353Z"}}]}}
