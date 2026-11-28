@@ -16,7 +16,7 @@ For the full environment setup prompt in README.md, complete steps 1–3 in the 
 
    If already in the clone, use it. Confirm the workspace contains .pi/prompts/fixes.md and .pi/skills/fix-delivery/SKILL.md. The default application checkout is ../juice-shop. When explicitly installing delivery into another workspace, preserve those relative paths and copy all three skill directories, .pi/extensions/fixes-picker.js, scripts/start-demo.sh, docs/report-handoff.md and the operator guides. Preserve existing settings and keep journals and credentials private.
 
-   In the review workspace run `pi --version` and `pi list`. Install a missing worker extension with `pi install --local npm:pi-subagents` when authorized. Continue in the existing Pi session, or launch `pi` from this directory for a new interactive session. Trust the checkout to load project resources. If a provider needs authentication, use the provider's Pi login or local configuration.
+   In the review workspace run `pi --version` and `pi list`. Install a missing worker extension with `pi install --local npm:pi-subagents` when authorized. In an already-recorded Pi session, that install does not expose the tool by itself: merge `"toolActivation": "eager"` into `~/.pi/agent/extensions/subagent/config.json`, restart Pi and type `/reload`. Continue in the existing Pi session, or launch `pi` from this directory for a new interactive session. Trust the checkout to load project resources. If a provider needs authentication, use the provider's Pi login or local configuration.
 
    For an operator who requests less reasoning on routine routing, `pi --thinking minimal` requests that level for the foreground session. Keep the operator's chosen model. Report the observed result and next action once the current step completes.
 
@@ -24,7 +24,7 @@ For the full environment setup prompt in README.md, complete steps 1–3 in the 
 
    The demo documents an open-weight model for the separate assessment preference shown by /redteam setup. Read the saved value with `python3 .pi/skills/fix-delivery/scripts/run.py redteam-model`. Both workspace pickers list the models Pi makes available in the current scope.
 
-   Read back both preferences (null means inherit). Enable the native subagent tool if needed and call `subagent({action:"list", options:{capabilities:true}})`. Check that scout, worker and reviewer are available for execution in this workspace. If the extension was just installed and is not loaded, have the operator type /reload in this Pi session and resume the role check. If the current session model is unclear, have the operator identify the selection shown by /model. Start a child only for an actual delivery task.
+   Read back both preferences (null means inherit). Enable the native subagent tool if needed and call `subagent({action:"list", options:{capabilities:true}})`. Check that scout, worker and reviewer are available for execution in this workspace. If the extension was just installed and is not loaded, have the operator type /reload in this Pi session and resume the role check. If `subagent` is still not callable, report the `toolActivation` recovery step once and continue without delegation. If the current session model is unclear, have the operator identify the selection shown by /model. Start a child only for an actual delivery task.
 
 3. Select the source and intake.
 

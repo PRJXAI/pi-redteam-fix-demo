@@ -3,6 +3,9 @@
 .pi-subagents/
 .pi/fix-delivery.json
 
+# Locally installed Pi packages
+.pi/npm/
+
 # Python bytecode
 __pycache__/
 *.pyc

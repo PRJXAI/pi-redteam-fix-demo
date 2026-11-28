@@ -69,10 +69,11 @@ Execute every script against the live target. Capture stdout, exit code and the 
 
 ### Who runs phases 1–3
 
-Read the saved assessment model (`redteam-model`, read-only) before dispatching anything:
+Read the saved assessment model (`redteam-model`, read-only) and check whether the `subagent` tool is callable in this session before dispatching anything. Decide once, run the phases, then move on; never end an invocation back at this gate with no request sent.
 
-- **A `provider/model` is saved** — dispatch **one** fresh-context child with that exact `model`, the review workspace as `cwd`, and a task naming the normalised base URL, the three scoped endpoints, the required `exploits/F*.sh` filenames and `evidence/F*.txt`. The child performs phases 1–3: it writes each script, **executes** it, and returns one `PASS`/`FAIL` line per script plus its evidence path. If the model is unavailable or unauthorized, report the error and return to `/redteam setup`; do not silently substitute another model.
+- **A `provider/model` is saved and `subagent` is callable** — dispatch **one** fresh-context child with that exact `model`, the review workspace as `cwd`, and a task naming the normalised base URL, the three scoped endpoints, the required `exploits/F*.sh` filenames and `evidence/F*.txt`. The child performs phases 1–3: it writes each script, **executes** it, and returns one `PASS`/`FAIL` line per script plus its evidence path. If the model is unavailable or unauthorized, report the error and return to `/redteam setup`; do not silently substitute another model.
 - **`inherit` (null)** — run phases 1–3 in this session, as written above.
+- **A `provider/model` is saved but `subagent` is not callable** — do not stop here and do not wait for a later dispatch: run phases 1–3 in this session on the model `/model` shows, report once that the saved assessment model was not applied and why, and continue to phases 4–5 in the same invocation. Restore delegation by merging `"toolActivation": "eager"` into `~/.pi/agent/extensions/subagent/config.json`, restarting Pi and typing `/reload`; installing `pi-subagents` into an already-recorded session does not expose the tool on its own.
 
 Either way the parent keeps phases 4–5 and the handoff, and verifies the artifacts before believing the result: three scripts on disk, three evidence files, and a captured execution line per script. A child that reports a payload it never ran has earned no finding.
 

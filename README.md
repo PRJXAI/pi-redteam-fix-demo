@@ -52,7 +52,7 @@ When Pi prompts you, type these commands in the **same Pi session**.
 | The model answering you | Type `/model` to choose from the available models, or tell Pi to keep the current one. |
 | The model used by delivery workers | Type `/fixes setup`. Use the arrow keys and Enter to select a model, keep the saved choice, or choose `inherit` to use each worker’s configured default. |
 | The assessment-model preference | `/redteam setup` has its own saved preference. The demo’s documented configuration uses an open-weight model for this role. |
-| A newly installed extension | Type `/reload` if Pi asks to load it. |
+| A newly installed extension | Type `/reload` if Pi asks to load it. Installing `pi-subagents` into an already-recorded session needs `"toolActivation": "eager"` merged into `~/.pi/agent/extensions/subagent/config.json`, then a Pi restart and `/reload`, before the `subagent` tool is callable. |
 
 The workspace pickers show models in Pi’s active scope, or all available provider models if no scope is set. When you finish choosing models, type `continue setup` once. To keep all current choices, reply `keep current`. Pi then checks prerequisites and starts the baseline.
 
