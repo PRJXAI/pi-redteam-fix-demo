@@ -10,3 +10,15 @@ services:
         org.opencontainers.image.revision: "${FIX_SHA:?}"
     ports:
       - "${JUICE_BIND:-0.0.0.0}:${JUICE_PORT:-3000}:3000"
+  # Runs the checkout's own test commands inside a container so delivery never installs
+  # dependencies or builds on the host. Compose reuses this project's name and env.
+  test:
+    image: node:24
+    working_dir: /juice-shop
+    entrypoint: []
+    volumes:
+      - "${BUILD_CONTEXT:?}:/juice-shop"
+      - juice-npm-cache:/root/.npm
+volumes:
+  juice-npm-cache:
+

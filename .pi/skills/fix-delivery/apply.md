@@ -20,3 +20,7 @@ Use the [finding-worktree helper](../finding-worktree/SKILL.md).
 After all planned commits integrate, the release worker runs the combined checks on the delivery branch. Successful checks and new fix commits authorize the [juice-compose helper](../juice-compose/SKILL.md) to build and then start that revision locally. A failed build or readiness check leaves the run in delivery. Keep Git integration local.
 
 Record original/shipped SHAs, branch, deployment URL, image, container and per-ID tests in `FIXREPORT.md`. Pass the actual successful `Ready:` line as one quoted argument to `journal ship --run "$run" "$ready_line"`. Give the operator the report and generated `VALIDATION.md` to arrange independent validation. Readiness establishes the shipped stage.
+
+## Execution venue
+
+Run the plan's test and build commands inside the container from the Compose skill's `test` service; never install dependencies or build on the host. The Docker Compose build of the tested commit is required before `journal ship`, and readiness comes from the helper's `Ready:` line.
