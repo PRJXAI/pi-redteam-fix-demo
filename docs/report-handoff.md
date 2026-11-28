@@ -15,7 +15,7 @@ Use `/fixes` to plan. If multiple reports are found, choose one explicitly: `/fi
 
 ## After shipment: independent results
 
-Give the reviewer the generated `.fix-runs/<run>/VALIDATION.md` **and** `FIXREPORT.md`. The first identifies the release and the second identifies the shipped findings. The `Local URL` records the IP address and port that passed readiness. A loopback address reaches the instance only from the Docker host. If the Compose helper printed a `Network:` line, it gives reviewers on the same network a route to the instance. Confirm the commit the reviewer actually reviewed.
+Give the reviewer the generated `.fix-runs/<run>/VALIDATION.md` **and** `FIXREPORT.md`. The first identifies the release and the second identifies the shipped findings. The `Local URL` records the IP address and port that passed readiness. A loopback address reaches the instance only from the Docker host. If the Compose helper printed a `Network:` line, it gives reviewers on the same network a route to the instance. Confirm the commit the reviewer actually reviewed. The reviewer can be a person or a Pi child that exercises the running release; record which role and model produced the report.
 
 Save the returned results as a **new text file**, for example `reviews/round-1-validation.md`:
 

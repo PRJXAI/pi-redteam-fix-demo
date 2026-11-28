@@ -31,6 +31,8 @@ Until then the parent runs the role's work in this session and records it once: 
 | `release` / worker | Combined checks and, on success, build/start output including the exact `Ready:` line | On failure keep `delivering`. On success check SHA, update `FIXREPORT.md`, record shipment and hand off `VALIDATION.md`. |
 | `validation` / reviewer | Read-only comparison of the supplied independent report against the shipped SHA and every ID | Record evidence and disposition. Missing coverage requires follow-up. |
 
+The `validation` row needs the shipped build exercised, not re-read. The builtin `reviewer` has no command runner, so use the `assessor` role for HTTP checks, or accept a report the operator obtained elsewhere, and record which role and model produced it.
+
 ## Handle the event you received
 
 - **Status request.** Read the journal and query the attached ID once. Use `options:{view:"transcript"}` if the operator needs details. Report the recorded stage and observed live state.
