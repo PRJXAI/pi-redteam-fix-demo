@@ -35,7 +35,12 @@ class SkillEvalTest(unittest.TestCase):
     def test_readme_hands_off_to_the_pi_runbook(self):
         readme = ROOT / 'README.md'
         self.assertEqual(list(broken_links(readme)), [])
-        self.assertIn('(llms.txt)', readme.read_text())
+        content = readme.read_text()
+        self.assertIn('(llms.txt)', content)
+        prompts = re.findall(r'^```text\n(.*?)^```$', content, re.MULTILINE | re.DOTALL)
+        setup_steps = ('llms.txt', '/model', '/fixes setup', './scripts/start-demo.sh')
+        self.assertTrue(any(all(step in prompt for step in setup_steps) for prompt in prompts),
+                        'README needs one pasteable Pi prompt covering the runbook, model setup and baseline startup.')
         runbook = (ROOT / 'llms.txt').read_text()
         for target in re.findall(r'(?:\.pi/(?:prompts|skills|extensions)|scripts|docs)/[\w./-]+\.(?:md|sh|py|js)', runbook):
             with self.subTest(path=target):

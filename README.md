@@ -10,60 +10,58 @@ A small, self-contained demo that drives [Pi](https://pi.dev) through the full l
 
 Pi supervises the delivery from this review workspace. The application has its own Git checkout. Planning writes a proposal here. Explicit approval authorizes patching and rebuilding the application. Keep credentials, intake evidence and run journals local.
 
-## Clone the review workspace
+## Clone the workspace and open Pi
 
-Use Git ≥2.31, Bash, Python 3.8+ and the Pi CLI. A baseline build or release also needs a running local Docker engine and modern Compose. Install Pi if needed and configure a model provider. [Pi installation and provider setup](https://pi.dev/)
+Start with Git and a working Pi CLI and model provider. The demo uses Bash, Python 3.8+, Git ≥2.31, a local Docker engine and modern Compose. [Pi installation and provider setup](https://pi.dev/)
 
 ```sh
 git clone https://github.com/PRJXAI/pi-redteam-fix-demo.git
 cd pi-redteam-fix-demo
-pi --version
+JUICE_BIND=127.0.0.1 pi
 ```
 
-Check installed extensions with `pi list`. If `npm:pi-subagents` is missing, install it in this workspace.
+Trust the checkout when Pi asks so it can load the workspace extension and skills. If you still need to connect a built-in provider, type `/login` in Pi before sending the setup prompt.
 
-```sh
-pi install --local npm:pi-subagents
-```
-
-### Prepare the application checkout
-
-If you already have Juice Shop source at the assessed revision and a completed report, go straight to planning. To get the source for a plan without starting Docker, run this from the review workspace and select the revision identified by your report.
-
-```sh
-git clone https://github.com/juice-shop/juice-shop.git ../juice-shop
-```
-
-If you want a running baseline, the bootstrap can clone the app into `../juice-shop` itself. Run it from the review workspace in a terminal with Docker available. This example binds to loopback. Start Pi from the same shell to keep the binding for delivery.
-
-```sh
-export JUICE_BIND=127.0.0.1
-./scripts/start-demo.sh
-```
-
-Keep the actual `Ready:` line and commit SHA. The helper defaults to port 3000 and publishes on all interfaces when `JUICE_BIND` is unset. Use the demo with a local instance you own or are authorized to review.
-
-### Give the task to Pi
-
-From the review workspace, open Pi and trust this checkout so it can load the project resources.
-
-```sh
-pi
-```
-
-The step-by-step operating instructions for coding agents live in [llms.txt](llms.txt). In Pi, give it the task you want performed. With a completed intake and sibling application checkout, paste this request into Pi.
+## Paste this setup prompt into Pi
 
 ```text
-Read ./llms.txt and follow its Pi instructions. Plan the fixes from ./FIX-INTAKE.md
-against ../juice-shop. Show me the sealed plan for approval.
+Read ./llms.txt and prepare the full local Juice Shop environment for me now.
+Check the prerequisites, install pi-subagents locally if missing, and
+verify that the planner, worker and reviewer are available.
+
+Help me configure the models. Guide me through /model for this Pi session
+and /fixes setup for the delivery workers. Show me how to keep my current
+choices or pick available models, then verify the saved worker choice.
+
+Run JUICE_BIND=127.0.0.1 ./scripts/start-demo.sh yourself to start or reuse
+../juice-shop. If I need to reload Pi or start Docker, tell me the
+next action and continue when I am done. Finish with the model choices,
+the checkout path, the actual Ready URL and commit SHA, and the exact Pi
+command to plan fixes from my completed intake. Stop there.
+```
+
+Pi uses the workspace bootstrap to clone Juice Shop if needed, build it and start it. A matching running baseline is reused. **Setup is complete** when Pi reports the model choices, available worker roles and the `Ready:` receipt for this checkout. You can prepare the environment before you have a findings report. [Pi setup runbook](llms.txt)
+
+When Pi prompts you, type these commands in the **same Pi session**.
+
+| What you’re configuring | What to do in Pi |
+|---|---|
+| A newly installed extension | Type `/reload` if Pi asks to load it. |
+| The model answering you | Type `/model` to choose from the available models, or tell Pi to keep the current one. |
+| The model used by delivery workers | Type `/fixes setup`. Use the arrow keys and Enter to select a model, keep the saved choice, or choose `inherit` to use each worker’s configured default. |
+
+After using the pickers, type `continue setup`. Pi reads back the delivery preference and finishes the remaining steps.
+
+When you have a completed intake for the checked-out revision, run this in Pi to produce a plan. If the report is elsewhere, substitute its path.
+
+```text
+/fixes "../juice-shop" "FIX-INTAKE.md"
 ```
 
 ## Operator commands in Pi
 
 | When | Command | Result |
 |---|---|---|
-| First interactive setup | `/reload`, then `/fixes setup` | Pick a delivery worker model or keep `inherit`. |
-| Intake and source are ready | `/fixes "../juice-shop" "FIX-INTAKE.md"` | Pi writes `FIXPLAN.md` in the review workspace. |
 | Check progress | `/fixes status` | See stage, artifact, worker status and next action. |
 | You have reviewed and approved the sealed plan | `/fixes apply` | Pi patches and reviews one finding at a time, runs combined checks and ships the tested commit. |
 | Independent results are available | `/fixes review "independent-results.md"` | Pi records verification or the findings that still need follow-up. |
@@ -74,6 +72,22 @@ When review is complete, stop this checkout’s service from the terminal.
 
 ```sh
 .pi/skills/juice-compose/scripts/compose.sh stop ../juice-shop
+```
+
+### Manual setup or planning from an existing report
+
+If you already have the source at the assessed revision and a completed intake, you can go straight to planning. To obtain just the source, run this from the review workspace and select the revision identified by the report.
+
+```sh
+git clone https://github.com/juice-shop/juice-shop.git ../juice-shop
+```
+
+To prepare the running baseline yourself, install `pi-subagents` with `pi install --local npm:pi-subagents` if it is missing from `pi list`. Then run the following in the review workspace. The helper defaults to port 3000. Keeping the bind setting in this shell also applies it when Pi starts the patched service.
+
+```sh
+export JUICE_BIND=127.0.0.1
+./scripts/start-demo.sh
+pi
 ```
 
 ## Evaluate skill changes
