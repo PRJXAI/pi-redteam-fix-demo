@@ -1,7 +1,9 @@
 # Juice Shop red-team → fix demo (with Pi)
 
 A small, self-contained demo that drives [Pi](https://pi.dev) through the full loop on
-[OWASP Juice Shop](https://github.com/juice-shop/juice-shop): **find the bugs, fix them, verify the fix.**
+[OWASP Juice Shop](https://github.com/juice-shop/juice-shop): **find the flaw, demonstrate it with an exploit, fix it, and prove the fix with an independent retest.**
+
+![Find → Exploit → Fix → Prove. A red trace connects a targeted flaw, a recording of its reproduction, a code diff, and a checked retest report.](assets/juice-shop-remediation.webp)
 
 - **`/redteam`** attacks three scoped endpoints, proves each flaw with a re-runnable exploit, and hands off a redacted `FIX-INTAKE.md`.
 - **`/fixes`** picks up that report, plans minimal patches, applies them in isolated Git worktrees, then builds and starts the patched app with Docker Compose.

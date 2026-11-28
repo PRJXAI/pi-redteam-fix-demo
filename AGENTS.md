@@ -1,0 +1,15 @@
+# Repository context
+
+This repository is the Pi review workspace. Juice Shop lives in a separate checkout, usually `../juice-shop`. Application patches belong to that checkout. Reports and run state live here so they survive disposal of a patch worktree.
+
+## Structure
+
+- [`.pi/prompts/`](.pi/prompts/) defines the slash commands. [`.pi/extensions/`](.pi/extensions/) handles interactive model selection before Pi expands a prompt.
+- [`.pi/skills/`](.pi/skills/) contains the delivery journal (`fix-delivery`), per-finding Git isolation (`finding-worktree`), and local build and startup helpers (`juice-compose`).
+- [`scripts/start-demo.sh`](scripts/start-demo.sh) prepares the baseline. [`tests/`](tests/) covers the demo tooling. Its delivery integration test uses real Git repositories and simulated Docker and HTTP responses.
+
+## Delivery principles
+
+- Planning records a proposal. Explicit operator approval authorizes patching and rebuilding the application.
+- The supervising Pi session owns the journal and integrates one reviewed finding at a time. Each patch starts from the previous integrated commit.
+- Intake evidence describes the assessed build. Verification requires independent results for the exact shipped commit, covering both the fix and normal behavior for every shipped finding. `VALIDATION.md` requests that evidence. [Report handoff formats](docs/report-handoff.md)
