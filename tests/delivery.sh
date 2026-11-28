@@ -53,6 +53,22 @@ for id in F1 F2; do
   reject git -C "$repo" show-ref --verify "refs/heads/fix/delivery/$id"
 done
 
+# A container can leave build products the current user cannot unlink. Git then removes
+# the worktree registration but not the directory: cleanup retires the branch, reports
+# the retained tree, and reports completion after the operator deletes that directory.
+tree=$("$wtctl" create "$repo" delivery F3)
+printf 'F3\n' > "$tree/F3"
+git -C "$tree" add F3 && git -C "$tree" commit -qm 'fix(F3): fixture'
+"$wtctl" merge "$repo" delivery F3 "$(git -C "$tree" rev-parse HEAD)"
+mkdir "$tree/ignored" && printf 'root-owned\n' > "$tree/ignored/lock" && chmod 500 "$tree/ignored"
+reject "$wtctl" cleanup "$repo" delivery F3
+git -C "$repo" show-ref --verify refs/heads/fix/delivery/F3 >/dev/null
+chmod 755 "$tree/ignored"
+reject "$wtctl" cleanup "$repo" delivery F3
+reject git -C "$repo" show-ref --verify refs/heads/fix/delivery/F3
+rm -rf "$tree"
+"$wtctl" cleanup "$repo" delivery F3
+
 mkdir "$tmp/bin"
 unset DOCKER_HOST DOCKER_CONTEXT RUNNING_IMAGE STATE BOUND_PORT FAIL_BUILD STANDALONE_ONLY
 export PATH="$tmp/bin:$PATH" LOG="$tmp/calls" JUICE_PORT=3031 JUICE_BIND=127.0.0.2

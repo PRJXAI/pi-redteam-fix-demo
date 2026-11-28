@@ -4,7 +4,7 @@ The interactive parent owns approvals, journal transitions, report files and Git
 
 ## Dispatch and yield
 
-1. On first dispatch in this session, load the installed `pi-subagents` skill if available. Enable its native tool if required and call `subagent({action:"list",options:{capabilities:true}})`. Check that the mapped agent can execute in the current workspace; `journal agents` reports the roles setup provides and whether a project agent is provided, customized or missing. If unavailable, use the setup steps in the review workspace's `llms.txt`. Journal-only status works independently.
+1. On first dispatch in this session, load the installed `pi-subagents` skill if available. Confirm the `subagent` tool is callable here, then call `subagent({action:"list",options:{capabilities:true}})`. Check that the mapped agent can execute in the current workspace; `journal agents` reports the roles setup provides and whether a project agent is provided, customized or missing. If unavailable, use the setup steps in the review workspace's `llms.txt`. Journal-only status works independently.
 2. Run `journal reserve --run "$run" ROLE "$target"`, adding `--finding F1` for patch or inspect. Use one parent and one outstanding reservation per workspace. On an existing reservation, reconcile it before launching anything.
 3. Launch one fresh top-level async child. Set its runtime cwd to the review workspace and pass the absolute checkout or worktree for app commands. Use the tree the parent created and omit Pi's `worktree:true` option. Let writers finish their assigned checks. Set `model` to the reserved `child.model` when present; that value is the picker's saved delivery preference, the workspace's only model source — the repository pins no model id. Omit it for `null` (inherit). If the selected model is unavailable, report the error and point to `/fixes setup`.
 
@@ -14,6 +14,12 @@ The interactive parent owns approvals, journal transitions, report files and Git
 
 4. Immediately run `journal attach --run "$run" "$async_id"` with the full returned ID and optional `--artifacts "$async_dir"`. Report the phase and ID, then yield. Pi wakes the parent for questions or completion.
 5. Match the terminal event to the saved ID and role. Inspect the result, record the handoff or blocker, then run `journal settle --run "$run" "$async_id" completed|failed|stopped` using the actual runtime outcome. Advance only when the role's acceptance condition below holds.
+
+## When delegation is unavailable
+
+Installing `pi-subagents` into an already-recorded session leaves `subagent` uncallable: with the default `toolActivation` the tool set is decided once, for a session with no messages, and `/reload` alone does not add it. Restore it by merging `"toolActivation": "eager"` into `~/.pi/agent/extensions/subagent/config.json`, restarting Pi and typing `/reload`.
+
+Until then the parent runs the role's work in this session and records it once: `journal note --run "$run" "no-delegation: <reason>"`. Say plainly that the saved delivery model is not in effect, because that model reaches a child as a per-run override and the session model is usually a different one. Report only a dispatch you actually issued: no `subagent` call in this session means no child, no reservation and no receipt. Never describe a blocked call as a failed launch.
 
 ## Assign the current role
 

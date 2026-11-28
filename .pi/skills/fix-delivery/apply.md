@@ -2,9 +2,9 @@
 
 If the run is already `delivering`, inspect the report, branch, SHAs, retained trees and child receipts. Identify the first incomplete step and ask before resuming it. Follow the recovery procedure in [supervision.md](supervision.md).
 
-For a planned run, read the sealed plan and confirm the evidence still applies. The journal hashes an intake file. For a findings directory, recheck its contents against the plan. Changed evidence requires a new plan. Check local tool versions, Git identity, clean attached branch, test prerequisites and Docker daemon/Compose availability before creating a worktree. Report the smallest recovery step for a failed prerequisite.
+For a planned run, read the sealed plan and confirm the evidence still applies. The journal hashes an intake file. For a findings directory, recheck its contents against the plan. Changed evidence requires a new plan. Check local tool versions, Git identity in the application checkout, clean attached branch, test prerequisites and Docker daemon/Compose availability as the current user before creating a worktree: a `docker info` that only answers through a group wrapper is a workaround to record, not a passing check. Record whether the checkout has `node_modules` or a tracked lockfile; a fresh Juice Shop clone has neither. Report the smallest recovery step for a failed prerequisite.
 
-Run `journal begin --run "$run"`. Stop if it refuses a changed plan, intake file, branch, HEAD or dirty checkout. Initialize `FIXREPORT.md` in the run directory and update it after each step.
+Run `journal begin --run "$run"`. Stop if it refuses a changed plan, intake file, branch, HEAD or dirty checkout. Initialize `FIXREPORT.md` in the run directory and update it after each step. If the test, build or start approach changes after sealing, edit `FIXPLAN.md` and run `journal amend --run "$run" "<reason>"` before continuing, so the shipped evidence still matches the approved plan.
 
 ## Deliver one finding at a time
 
@@ -24,3 +24,5 @@ Record original/shipped SHAs, branch, deployment URL, image, container and per-I
 ## Execution venue
 
 Run the plan's test and build commands inside the container from the Compose skill's `test` service; never install dependencies or build on the host. The Docker Compose build of the tested commit is required before `journal ship`, and readiness comes from the helper's `Ready:` line.
+
+The container leaves root-owned build products in the tree. Hand ownership back inside the container before `worktree.sh cleanup`, for example `sh -c 'chown -R $(id -u):$(id -g) /juice-shop'` as the last command of the check. When cleanup still reports a retained tree, delete that directory and run cleanup again: the retry finishes the retirement and never rewrites Git history.

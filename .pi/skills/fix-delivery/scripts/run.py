@@ -32,6 +32,10 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def now():
+    return datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
 def one(paths, missing, kind):
     if not paths:
         raise ValueError(missing)
@@ -169,6 +173,8 @@ def main():
     for name, role in (('model', 'delivery'), ('redteam-model', 'assessment')):
         sub.add_parser(name, help=f'Get or set this workspace’s {role} child model').add_argument('spec', nargs='?')
     sub.add_parser('agents', help='Report the child roles setup provides and their model source')
+    sub.add_parser('note', help='Record an operator-visible fact in the run journal').add_argument('text')
+    sub.add_parser('amend', help='Re-seal an amended plan after the operator acknowledged the change').add_argument('reason')
     for name in ('open', 'new'):
         p = sub.add_parser(name)
         p.add_argument('repo', nargs='?')
@@ -191,7 +197,7 @@ def main():
     settle = sub.add_parser('settle', help='Archive a child receipt after checking its terminal state')
     settle.add_argument('async_id', help='Use not-launched only after confirming no child started')
     settle.add_argument('result', choices=['completed', 'failed', 'stopped'])
-    for name in ('seal', 'begin', 'ship', 'record-review', 'reserve', 'attach', 'settle'):
+    for name in ('seal', 'begin', 'ship', 'record-review', 'reserve', 'attach', 'settle', 'note', 'amend'):
         sub.choices[name].add_argument('--run', required=True, type=Path, help='Run directory returned by open')
     args = parser.parse_args()
     action = args.action
@@ -234,11 +240,11 @@ def main():
     else:
         s = snapshot(path)
         required = {'seal': ('planning',), 'begin': ('planned',), 'ship': ('delivering',),
-                    'record-review': ('shipped', 'follow-up')}
+                    'record-review': ('shipped', 'follow-up'), 'amend': ('planned', 'delivering')}
         if action in required and s['stage'] not in required[action]:
             raise ValueError(f"Cannot {action} while {s['stage']}. {NEXT[s['stage']]}")
         child = s.get('child')
-        if child and action not in ('status', 'open', 'attach', 'settle'):
+        if child and action not in ('status', 'open', 'attach', 'settle', 'note'):
             raise ValueError('An outstanding child owns this step. Inspect /fixes status; do not dispatch twice.')
         if action == 'reserve':
             allowed = {'plan': ('planning',), 'patch': ('delivering',), 'inspect': ('delivering',),
@@ -268,6 +274,16 @@ def main():
                 raise ValueError('Cannot settle a different or missing child.')
             child['result'] = args.result
             s.setdefault('children', []).append(s.pop('child'))
+            save(path, s)
+        elif action == 'note':
+            s.setdefault('notes', []).append(dict(at=now(), text=args.text))
+            save(path, s)
+        elif action == 'amend':
+            plan = path / 'FIXPLAN.md'
+            if not plan.is_file() or not plan.stat().st_size:
+                raise ValueError('The fix plan is missing or empty.')
+            s['plan_sha256'] = digest(plan)
+            s.setdefault('amendments', []).append(dict(at=now(), sha256=s['plan_sha256'], reason=args.reason))
             save(path, s)
         elif action == 'open':
             for name in ('repo', 'findings'):

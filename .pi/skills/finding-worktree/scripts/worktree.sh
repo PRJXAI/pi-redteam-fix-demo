@@ -42,10 +42,31 @@ case $op in
     g merge --ff-only "$tip"
     ;;
   cleanup)
-    owned_tree
-    g merge-base --is-ancestor "refs/heads/$branch" HEAD || fail 'Branch not merged; retaining worktree'
-    g worktree remove "$wt"
-    g branch -d -- "$branch"
+    # Cleanup is idempotent and never force-deletes. A container can leave root-owned
+    # build products: git then removes the worktree registration but not the directory,
+    # so report the retained tree and finish after the operator deletes it.
+    if [[ -f $wt/.git && ! -L $wt ]]; then
+      owned_tree
+      g merge-base --is-ancestor "refs/heads/$branch" HEAD || fail 'Branch not merged; retaining worktree'
+      if g worktree remove "$wt"; then
+        g branch -d -- "$branch"
+      else
+        g worktree prune
+        fail "Worktree registration removed; delete $wt then re-run cleanup for $id"
+      fi
+    elif [[ -e $wt ]]; then
+      g worktree prune
+      if g rev-parse --verify --quiet "refs/heads/$branch" >/dev/null; then
+        g merge-base --is-ancestor "refs/heads/$branch" HEAD || fail 'Branch not merged; retaining worktree'
+        g branch -d -- "$branch"
+      fi
+      fail "Retained tree $wt: delete it to finish cleanup for $id"
+    elif g rev-parse --verify --quiet "refs/heads/$branch" >/dev/null; then
+      g merge-base --is-ancestor "refs/heads/$branch" HEAD || fail 'Branch not merged; retaining worktree'
+      g branch -d -- "$branch"
+    else
+      printf 'Cleanup already complete for %s\n' "$id"
+    fi
     ;;
   *) fail "Unknown action: $op" ;;
 esac

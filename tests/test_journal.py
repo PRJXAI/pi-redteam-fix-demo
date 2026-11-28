@@ -1,4 +1,5 @@
 """Offline operator journeys, using the same CLI and paths as the skill."""
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -45,6 +46,40 @@ class JournalTest(unittest.TestCase):
         (path / 'FIXPLAN.md').write_text('Reviewed regression plan')
         self.cli('seal', '--run', path)
         return path
+
+    def test_journal_records_notes_and_plan_amendments(self):
+        run = self.plan()
+        plan = run / 'FIXPLAN.md'
+        self.cli('note', '--run', run, 'no-delegation: subagent is not callable here')
+        plan.write_text('Reviewed regression plan; checks run in the container')
+        self.cli('begin', '--run', run, error='Plan changed')
+        amended = json.loads(self.cli('amend', '--run', run, 'container test venue, acknowledged by operator'))
+        self.assertEqual(amended['plan_sha256'], hashlib.sha256(plan.read_bytes()).hexdigest())
+        self.assertEqual([a['reason'] for a in amended['amendments']], ['container test venue, acknowledged by operator'])
+        self.cli('begin', '--run', run)
+        tree = Path(str(self.repo) + '.fix-F1')
+        self.git('worktree', 'add', '-q', '-b', 'fix/delivery/F1', str(tree))
+        self.cli('reserve', '--run', run, 'patch', tree, '--finding', 'F1')
+        self.cli('note', '--run', run, 'patch worker owns this step')
+        self.cli('amend', '--run', run, 'mid-child', error='outstanding child')
+        self.cli('settle', '--run', run, 'not-launched', 'failed')
+        state = json.loads(self.cli('status'))
+        self.assertEqual([n['text'] for n in state['notes']],
+                         ['no-delegation: subagent is not callable here', 'patch worker owns this step'])
+        self.assertEqual(len(state['amendments']), 1)
+
+    def test_plan_amendment_needs_a_plan_and_a_permissible_stage(self):
+        (self.ws / 'FIX-INTAKE.md').write_text('Existing assessment')
+        run = Path(json.loads(self.cli('open'))['run'])
+        (run / 'FIXPLAN.md').write_text('Reviewed regression plan')
+        self.cli('amend', '--run', run, 'before sealing', error='while planning')
+        self.cli('seal', '--run', run)
+        self.cli('begin', '--run', run)
+        self.git('commit', '-q', '--allow-empty', '-m', 'fix: fixture')
+        sha = self.git('rev-parse', 'HEAD')
+        (run / 'FIXREPORT.md').write_text('F1 delivered')
+        self.cli('ship', '--run', run, f"Ready: http://127.0.0.1:3031 commit={sha} image=sha256:{'a' * 64} container={'b' * 12}")
+        self.cli('amend', '--run', run, 'after handoff', error='while shipped')
 
     def test_assessment_to_independent_review(self):
         run = self.plan()

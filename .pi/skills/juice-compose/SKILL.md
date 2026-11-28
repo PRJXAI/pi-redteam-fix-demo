@@ -3,7 +3,7 @@ name: juice-compose
 description: Use for an actual local service operation. Start or reuse a requested Juice Shop baseline, build and start a tested release, or stop that checkout's service. Proposals use fix-delivery.
 ---
 
-Use a trusted Juice Shop source checkout or reviewed fork. Check the package name and that its Dockerfile builds local source. Building runs upstream code and needs network access for dependencies. The helper requires Bash, Git, tar, shasum, curl, modern Compose and a local Docker engine on a Unix socket.
+Use a trusted Juice Shop source checkout or reviewed fork. Check the package name and that its Dockerfile builds local source. Building runs upstream code and needs network access for dependencies. The helper requires Bash, Git, tar, shasum, curl, modern Compose and a local Docker engine on a Unix socket that answers for the current user; when it only answers through a group wrapper such as `sg docker -c`, report that wrapper as an environment fact.
 
 Set `script="$PWD/.pi/skills/juice-compose/scripts/compose.sh"` in the review workspace. Execute the row for the requested operation. The helper checks the image and polls readiness itself. Pass the same absolute checkout root each time. Its path identifies the project, and the commit identifies the image.
 
@@ -25,6 +25,12 @@ BUILD_CONTEXT=$repo CHECKOUT_KEY=$CHECKOUT_KEY FIX_SHA=$FIX_SHA \
   dc run --rm -T test sh -c 'npm install --no-audit --no-fund && npm run test:api'
 ```
 
-Pass the same three environment variables the build uses. The container writes root-owned build products (`node_modules/`, `frontend/dist/`) into the tree; they are gitignored, and a container removes them before worktree cleanup. Stop the baseline service first: only one service can publish the port.
+Pass the same three environment variables the build uses. The container writes root-owned build products (`node_modules/`, `frontend/dist/`) into the tree; they are gitignored, and the container removes or re-owns them before worktree cleanup. End the check with an ownership handback so `worktree.sh cleanup` can remove the tree:
+
+```sh
+dc run --rm -T test sh -c 'chown -R $(id -u):$(id -g) /juice-shop'
+```
+
+Stop the baseline service first: only one service can publish the port.
 
 Start and baseline check the running image ID and ordinary HTTP readiness. Capture the complete `Ready: <url> commit=<sha> image=<image-id> container=<container-id>` line for the journal. If present, the preceding `Network:` line gives a route for reviewers on another host. On failure capture the error and relevant container logs and stop delivery. Leave a successful release running for independent validation. Preserve volumes and images.

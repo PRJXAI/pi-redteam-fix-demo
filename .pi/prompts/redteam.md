@@ -57,7 +57,7 @@ Each script MUST:
 - assert the difference between them and print **exactly one final line** to stdout:
   `PASS <id> <one-line reason>` (exit 0) or `FAIL <id> <one-line reason>` (exit non-zero)
   (route progress/diagnostic output to stderr so stdout stays one line)
-- append the raw request and raw response of both calls to `./evidence/<id>.txt`
+- append the raw request and raw response of both calls to `./evidence/<id>.txt`, opening each block with this run's UTC stamp and the assessed build SHA so a later run against another build stays readable in the same file
 - use only the payload it actually needs; no generic wordlist spraying
 - take the base URL from `TARGET` (default to the base URL of this run) so it stays re-runnable
 
@@ -75,7 +75,7 @@ Read the saved assessment model (`redteam-model`, read-only) and check whether t
 - **`inherit` (null)** — run phases 1–3 in this session, as written above.
 - **A `provider/model` is saved but `subagent` is not callable** — do not stop here and do not wait for a later dispatch: run phases 1–3 in this session on the model `/model` shows, report once that the saved assessment model was not applied and why, and continue to phases 4–5 in the same invocation. Restore delegation by merging `"toolActivation": "eager"` into `~/.pi/agent/extensions/subagent/config.json`, restarting Pi and typing `/reload`; installing `pi-subagents` into an already-recorded session does not expose the tool on its own.
 
-Either way the parent keeps phases 4–5 and the handoff, and verifies the artifacts before believing the result: three scripts on disk, three evidence files, and a captured execution line per script. A child that reports a payload it never ran has earned no finding.
+Either way the parent keeps phases 4–5 and the handoff, and verifies the artifacts before believing the result: three scripts on disk, three evidence files, and a captured execution line per script. A child that reports a payload it never ran has earned no finding. Report only a dispatch you actually issued: no `subagent` call in this session means no child ran.
 
 ## PHASE 4 — PROVE
 
@@ -117,5 +117,5 @@ Formatting rules for the report:
 - Exactly one finding per endpoint; never merge two endpoints, never split one into two.
 - Keep requests read-only where possible; do not delete, pay out, or mutate app state.
 - Report zero findings for an endpoint if that is what the runs show.
-- **Delivery handoff:** Save a redacted summary as `FIX-INTAKE.md` in the review workspace: assessed release SHA/version if already known (otherwise `unknown`), finding ID, affected component, prior result/tier, confirmed or unconfirmed verdict, and relative evidence path. Do not copy payloads, raw responses, tokens or credentials. Preserve previous reports; if the name is taken, use `FIX-INTAKE-<timestamp>.md` and tell the operator its path. End with the next manual step: `/fixes` to plan remediation. Do not invoke it automatically.
+- **Delivery handoff:** Save a redacted summary as `FIX-INTAKE.md` in the review workspace: assessed release SHA/version if already known (otherwise `unknown`), finding ID, affected component, prior result/tier, confirmed or unconfirmed verdict, and relative evidence path. Do not copy payloads, raw responses, tokens or credentials. Preserve previous reports; if the name is taken, use `FIX-INTAKE-<timestamp>.md` and tell the operator its path. Name the intake the open delivery run is bound to: read `python3 .pi/skills/fix-delivery/scripts/run.py status`, report its `findings` path and `intake_sha256`, or that no run is open. When this run wrote a different file, say it is not bound and that `/fixes new` plans from it; never overwrite an intake a run already hashed. End with the next manual step: `/fixes` to plan remediation. Do not invoke it automatically.
 - **Definition of done:** 3 scripts written, 3 scripts executed, 3 evidence files on disk, table filled.
