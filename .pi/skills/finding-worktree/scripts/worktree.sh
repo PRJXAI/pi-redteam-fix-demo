@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# One finding at a time, fast-forwarding the selected local delivery branch.
+set -euo pipefail
+fail() { printf '%s\n' "$*" >&2; exit 1; }
+[[ $# == 4 ]] || fail 'Usage: worktree.sh create|merge|cleanup REPO DELIVERY_BRANCH F<number>'
+op=$1
+repo=$(cd -- "$2" && pwd -P)
+target=$3
+id=$4
+[[ $id =~ ^F[1-9][0-9]*$ ]] || fail 'Expected a finding ID like F1'
+[[ $(git -C "$repo" rev-parse --show-toplevel) == "$repo" ]] || fail 'Specify the checkout root'
+[[ $(git -C "$repo" symbolic-ref --short HEAD) == "$target" ]] || fail 'Wrong delivery branch'
+branch="fix/$target/$id"
+wt="${repo}.fix-$id"
+g() { git -C "$repo" "$@"; }
+w() { git -C "$wt" "$@"; }
+clean() {
+  local changes
+  changes=$(git -C "$1" status --porcelain --untracked-files=all) || return 1
+  [[ -z $changes ]] || fail "Uncommitted changes in $1"
+}
+owned_tree() {
+  [[ -f $wt/.git && ! -L $wt ]] || fail "Missing linked worktree: $wt"
+  [[ $(w rev-parse --show-toplevel) == "$wt" && $(w symbolic-ref --short HEAD) == "$branch" ]] || fail 'Unexpected worktree or branch'
+  [[ $(w rev-parse --path-format=absolute --git-common-dir) == "$(g rev-parse --path-format=absolute --git-common-dir)" ]] || fail 'Unrelated checkout'
+  clean "$wt"
+}
+clean "$repo"
+case $op in
+  create)
+    [[ ! -e $wt && ! -L $wt ]] || fail "Path already exists: $wt"
+    g worktree add -b "$branch" "$wt" HEAD >&2
+    printf '%s\n' "$wt"
+    ;;
+  merge)
+    owned_tree
+    # A reviewed, single-parent fix commit on the current delivery tip. If the
+    # delivery branch moved, stop rather than silently merging divergent code.
+    [[ $(w show -s --format=%P HEAD) == "$(g rev-parse HEAD)" ]] || fail 'Expected one fix commit directly on the delivery tip; worktree retained'
+    g merge --ff-only "refs/heads/$branch"
+    ;;
+  cleanup)
+    owned_tree
+    g merge-base --is-ancestor "refs/heads/$branch" HEAD || fail 'Branch not merged; retaining worktree'
+    g worktree remove "$wt"
+    g branch -d -- "$branch"
+    ;;
+  *) fail "Unknown action: $op" ;;
+esac

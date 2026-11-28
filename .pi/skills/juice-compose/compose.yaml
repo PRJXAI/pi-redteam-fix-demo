@@ -1,0 +1,12 @@
+services:
+  juice-shop:
+    image: "local/juice-shop-${CHECKOUT_KEY:?}:${FIX_SHA:?}"
+    build:
+      context: "${BUILD_CONTEXT:?}"
+      dockerfile: Dockerfile
+      args:
+        VCS_REF: "${FIX_SHA:?}"
+      labels:
+        org.opencontainers.image.revision: "${FIX_SHA:?}"
+    ports:
+      - "${JUICE_BIND:-0.0.0.0}:${JUICE_PORT:-3000}:3000"

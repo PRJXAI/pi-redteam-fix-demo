@@ -1,0 +1,8 @@
+# Local assessment-to-delivery journals and review artifacts
+.fix-runs/
+.pi-subagents/
+.pi/fix-delivery.json
+
+# Python bytecode
+__pycache__/
+*.pyc
