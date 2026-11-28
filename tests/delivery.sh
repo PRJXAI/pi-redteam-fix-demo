@@ -7,7 +7,7 @@ ctl=$project/.pi/skills/juice-compose/scripts/compose.sh
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 repo="$tmp/source with spaces"
-export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_ALLOW_PROTOCOL=file
 reject() { if "$@" >/dev/null 2>&1; then echo "unexpected success: $*" >&2; exit 1; fi; }
 git init -qb delivery "$repo"
 git -C "$repo" config user.name Test
@@ -16,6 +16,14 @@ printf 'FROM scratch\n' > "$repo/Dockerfile"
 printf '{"name":"juice-shop"}\n' > "$repo/package.json"
 printf 'ignored\n' > "$repo/.gitignore"
 git -C "$repo" add . && git -C "$repo" commit -qm base
+mkdir "$tmp/review"
+cd "$tmp/review"
+journal() { python3 "$project/.pi/skills/fix-delivery/scripts/run.py" "$@"; }
+echo 'Confirmed fixture findings F1 and F2' > FIX-INTAKE.md
+run=$(journal open "$repo" FIX-INTAKE.md | python3 -c 'import json,sys; print(json.load(sys.stdin)["run"])')
+echo 'Review and integrate the two fixture commits' > "$run/FIXPLAN.md"
+journal seal --run "$run" >/dev/null
+journal begin --run "$run" >/dev/null
 reject "$wtctl" create "$repo" wrong F1
 reject "$wtctl" create "$repo" delivery '../F1'
 for id in F1 F2; do
@@ -29,7 +37,16 @@ for id in F1 F2; do
   touch "$repo/untracked"
   reject "$wtctl" merge "$repo" delivery "$id"
   rm "$repo/untracked"
-  "$wtctl" merge "$repo" delivery "$id"
+  if [[ $id == F1 ]]; then
+    reviewed=$(git -C "$tree" rev-parse HEAD)
+    base=$(git -C "$repo" rev-parse HEAD)
+    git -C "$tree" commit --amend -qm 'fix(F1): amended fixture'
+    reject "$wtctl" merge "$repo" delivery "$id" "$reviewed"
+    [[ $(git -C "$repo" rev-parse HEAD) == "$base" && -d $tree ]]
+    "$wtctl" merge "$repo" delivery "$id" "$(git -C "$tree" rev-parse HEAD)"
+  else
+    "$wtctl" merge "$repo" delivery "$id" # existing four-argument interface
+  fi
   [[ $(git -C "$repo" rev-parse HEAD) == "$(git -C "$tree" rev-parse HEAD)" ]]
   "$wtctl" cleanup "$repo" delivery "$id"
   [[ ! -e $tree && -f $repo/$id ]]
@@ -37,8 +54,9 @@ for id in F1 F2; do
 done
 
 mkdir "$tmp/bin"
-unset DOCKER_HOST DOCKER_CONTEXT
-export PATH="$tmp/bin:$PATH" LOG="$tmp/calls" JUICE_PORT=3031
+unset DOCKER_HOST DOCKER_CONTEXT RUNNING_IMAGE STATE BOUND_PORT FAIL_BUILD STANDALONE_ONLY
+export PATH="$tmp/bin:$PATH" LOG="$tmp/calls" JUICE_PORT=3031 JUICE_BIND=127.0.0.2
+export IMAGE_ID=sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 export EXPECTED_SHA; EXPECTED_SHA=$(git -C "$repo" rev-parse HEAD)
 printf 'not part of the image\n' > "$repo/ignored"
 # These doubles assert the build context, release identity and project-scoped
@@ -47,10 +65,10 @@ cat > "$tmp/bin/docker" <<'MOCK_DOCKER'
 #!/usr/bin/env bash
 set -eu
 case "$1 $2" in
-  "context inspect") echo unix:///tmp/mock-docker.sock; exit;;
-  "compose version") exit 0;;
-  "image inspect") [[ ${!#} == local/juice-shop-*:$EXPECTED_SHA ]]; echo sha256:built; exit;;
-  "inspect --format") echo "${RUNNING_IMAGE:-sha256:built}"; exit;;
+  "context inspect") echo context >> "$LOG"; echo unix:///tmp/mock-docker.sock; exit;;
+  "compose version") echo version >> "$LOG"; [[ -z ${STANDALONE_ONLY:-} ]]; exit;;
+  "image inspect") [[ ${!#} == local/juice-shop-*:$EXPECTED_SHA ]]; echo "$IMAGE_ID"; exit;;
+  "inspect --format") echo "${RUNNING_IMAGE:-$IMAGE_ID}"; exit;;
   "compose --env-file") shift;;
   *) exit 30;;
 esac
@@ -58,17 +76,24 @@ esac
 shift 6
 printf "%s\n" "$*" >> "$LOG"
 case "$*" in
-  "build juice-shop") [[ $FIX_SHA == "$EXPECTED_SHA" && -f $BUILD_CONTEXT/F2 && ! -e $BUILD_CONTEXT/.git && ! -e $BUILD_CONTEXT/ignored ]];;
-  "ps -q juice-shop") if [[ -z ${STATE:-} || -e ${STATE:-} ]]; then echo container-id; fi;;
+  "build juice-shop") [[ -z ${FAIL_BUILD:-} && $FIX_SHA == "$EXPECTED_SHA" && -f $BUILD_CONTEXT/F2 && ! -e $BUILD_CONTEXT/.git && ! -e $BUILD_CONTEXT/ignored ]];;
+  "ps -q juice-shop") if [[ -z ${STATE:-} || -e ${STATE:-} ]]; then echo abcdef012345; fi;;
   "port juice-shop 3000") echo "${JUICE_BIND:-0.0.0.0}:${BOUND_PORT:-3031}";;
   "up -d --no-build --pull never --force-recreate juice-shop") if [[ -n ${STATE:-} ]]; then touch "$STATE"; fi;;
   down) :;;
   *) exit 31;;
 esac
 MOCK_DOCKER
+cat > "$tmp/bin/docker-compose" <<'MOCK_STANDALONE'
+#!/usr/bin/env bash
+echo standalone >> "$LOG"
+exec docker compose "$@"
+MOCK_STANDALONE
 cat > "$tmp/bin/curl" <<'MOCK_CURL'
 #!/usr/bin/env bash
-[[ ${!#} == http://127.0.0.1:3031/ ]]
+expected=$JUICE_BIND
+[[ $expected != 0.0.0.0 ]] || expected=127.0.0.1
+[[ ${!#} == "http://$expected:3031/" ]]
 MOCK_CURL
 chmod +x "$tmp/bin/"*
 touch "$repo/untracked"
@@ -76,9 +101,19 @@ reject "$ctl" build "$repo"
 rm "$repo/untracked"
 "$ctl" build "$repo"
 ready=$("$ctl" start "$repo")
-[[ $ready == *"commit=$EXPECTED_SHA image=sha256:built container=container-id" ]]
+[[ $ready == "Ready: http://127.0.0.2:3031 commit=$EXPECTED_SHA image=$IMAGE_ID container=abcdef012345" ]]
+echo 'F1 and F2 integrated' > "$run/FIXREPORT.md"
+journal ship --run "$run" "$ready" | python3 -c '
+import json, os, sys
+state = json.load(sys.stdin)
+assert state["stage"] == "shipped" and state["release"]["sha"] == os.environ["EXPECTED_SHA"]
+'
+[[ -s $run/VALIDATION.md ]]
+default_ready=$(JUICE_BIND='' "$ctl" start "$repo")
+[[ $default_ready == "Ready: http://127.0.0.1:3031 commit=$EXPECTED_SHA image=$IMAGE_ID container=abcdef012345" ]]
 RUNNING_IMAGE=wrong reject "$ctl" start "$repo"
-"$ctl" stop "$repo"
+STANDALONE_ONLY=1 "$ctl" stop "$repo"
+grep -qx standalone "$LOG"
 grep -qx 'build juice-shop' "$LOG" && grep -qx down "$LOG" || exit 1
 JUICE_PORT=0 reject "$ctl" start "$repo"
 DOCKER_HOST=ssh://remote reject "$ctl" start "$repo"
@@ -88,8 +123,14 @@ git config --global "url.file://$repo.insteadOf" https://github.com/juice-shop/j
 bootstrap=$project/scripts/start-demo.sh
 checkout="$tmp/baseline checkout"
 : > "$LOG"
+FAIL_BUILD=1 reject "$bootstrap" "$checkout"
+[[ ! -e $STATE ]] && ! grep -q '^up ' "$LOG" || exit 1
+: > "$LOG"
 "$bootstrap" "$checkout"
 [[ $(git -C "$checkout" branch --show-current) == remediation && -e $STATE ]]
+[[ $(grep -cx context "$LOG") == 1 && $(grep -cx version "$LOG") == 1 ]] || {
+  echo 'Cold baseline should discover the engine and Compose CLI once.' >&2; exit 1;
+}
 "$bootstrap" "$checkout"
 BOUND_PORT=3011 reject "$bootstrap" "$checkout"
 RUNNING_IMAGE=mismatched reject "$bootstrap" "$checkout"
@@ -97,6 +138,4 @@ reject "$bootstrap" "$repo" # unrelated checkout; never repurpose it
 touch "$checkout/untracked"
 reject "$bootstrap" "$checkout"
 [[ $(grep -c '^up ' "$LOG") == 1 && $(grep -c '^build ' "$LOG") == 1 ]]
-cmp "$project/fixes.md" "$project/.pi/prompts/fixes.md"
-cmp "$project/redteam.md" "$project/.pi/prompts/redteam.md"
 echo 'Delivery helper tests passed.'

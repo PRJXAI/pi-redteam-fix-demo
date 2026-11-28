@@ -15,7 +15,7 @@ Use `/fixes` to plan. If multiple reports are found, choose one explicitly: `/fi
 
 ## After shipment: independent results
 
-Give the reviewer the generated `.fix-runs/<run>/VALIDATION.md` **and** `FIXREPORT.md`. The first identifies the release; the second identifies the shipped findings. The `Local URL` in it is the loopback readiness receipt: `127.0.0.1` on another machine is not this instance. If the Compose helper also printed a `Network:` line, that address is a live route to this same instance from other hosts on the network. Confirm the build the reviewer actually reviewed, rather than inferring its identity from the port.
+Give the reviewer the generated `.fix-runs/<run>/VALIDATION.md` **and** `FIXREPORT.md`. The first identifies the release and the second identifies the shipped findings. The `Local URL` records the IP address and port that passed readiness. A loopback address reaches the instance only from the Docker host. If the Compose helper printed a `Network:` line, it gives reviewers on the same network a route to the instance. Confirm the commit the reviewer actually reviewed.
 
 Save the returned results as a **new text file**, for example `reviews/round-1-validation.md`:
 

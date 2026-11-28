@@ -1,22 +1,18 @@
 ---
 name: juice-compose
-description: Build OWASP Juice Shop from a local Git revision and start or stop its Docker Compose deployment. The published port binds to all interfaces by default; set JUICE_BIND to restrict it. Use to ship a merged security fix or manage a local review instance.
+description: Use for an actual local service operation. Start or reuse a requested Juice Shop baseline, build and start a tested release, or stop that checkout's service. Proposals use fix-delivery.
 ---
 
-Requires a **local** running Docker engine accessed via a Unix socket, modern Compose (`docker compose` or `docker-compose`), Git, Bash, tar, shasum and curl. Use a trusted checkout of https://github.com/juice-shop/juice-shop (or the operator's reviewed fork), not a registry image. Check that `package.json` identifies `juice-shop` and the revision's Dockerfile builds the app from local source. Image builds run upstream code and need network access for dependencies.
+Use a trusted Juice Shop source checkout or reviewed fork. Check the package name and that its Dockerfile builds local source. Building runs upstream code and needs network access for dependencies. The helper requires Bash, Git, tar, shasum, curl, modern Compose and a local Docker engine on a Unix socket.
 
-Resolve `scripts/compose.sh` relative to this skill. Use the same absolute checkout root for `baseline`, `build`, `start` and `stop`; its path determines the Compose project, so two clones at the same SHA are not interchangeable. Set `JUICE_PORT` if port 3000 is occupied. Set `JUICE_BIND` to restrict the published port to one address; it defaults to `0.0.0.0` (all interfaces), so a non-privileged host can reach the demo from its network. Never tear down an unrelated service to free a port.
+Set `script="$PWD/.pi/skills/juice-compose/scripts/compose.sh"` in the review workspace. Execute the row for the requested operation. The helper checks the image and polls readiness itself. Pass the same absolute checkout root each time. Its path identifies the project, and the commit identifies the image.
 
-```sh
-# From the review workspace; set repo to the chosen checkout root.
-script="$PWD/.pi/skills/juice-compose/scripts/compose.sh"
-"$script" baseline "$repo" # first-time local service; reuse a matching running instance
-"$script" build "$repo"   # git archive of clean HEAD → local commit-tagged image
-"$script" start "$repo"   # replaces this project's app; no pull or rebuild
-# When the operator wants to take this checkout's instance down:
-"$script" stop "$repo"
-```
+| Operator request | Command and expected result |
+|---|---|
+| Prepare the baseline | `"$script" baseline "$repo"` checks a clean checkout. It reuses a running instance on the matching binding and image, or builds and starts once. A mismatch leaves the running instance in place. The demo's `scripts/start-demo.sh [CHECKOUT]` also handles cloning and requires the official origin for reuse. |
+| Ship a tested revision | Run `"$script" build "$repo"` and, on success, `"$script" start "$repo"`. Build archives clean HEAD. Start uses the local commit-tagged image and recreates this project's service. Recreation can reset application state. |
+| Stop this checkout's instance | `"$script" stop "$repo"` |
 
-In the demo repository, `scripts/start-demo.sh [CHECKOUT]` also handles cloning before calling `baseline`. Unlike the lower-level Compose helper, the bootstrap accepts an existing checkout only with the official Juice Shop `origin`. A reused checkout is not pulled, reset or switched. A running service on a mismatched binding or image is left alone. For a fixed release, use `build` then `start` as an exclusive release step, not `baseline`.
+`JUICE_PORT` defaults to 3000 and `JUICE_BIND` to `0.0.0.0` (all interfaces). Use the operator's selected port and bind throughout. Report a port conflict or unavailable daemon and leave unrelated services alone.
 
-`start` publishes on all interfaces by default (`JUICE_BIND` selects a specific address), checks the container image ID and waits for an ordinary HTTP response on the bound address. Capture the complete `Ready: <url> commit=<sha> image=<image-id> container=<container-id>` line. If a reachable non-loopback address exists, a `Network: <url>` line precedes it; capture that too and pass the `Network:` address to tooling that must reach the instance from another host. The bootstrap's earlier `Baseline source:` line identifies source only; it is not a readiness receipt. If the daemon is unreachable or the port is occupied, resolve that blocker instead of changing the binding to work around it. Success means ready for review, **not** security-verified. A failed build does not replace a running service. If start or readiness fails, capture the error and container logs, stop delivery, and report deployment failure. Do not discard volumes or prune images. This demo has no persistent service volume; recreation can reset app state. Leave a successful release running for independent validation.
+Start and baseline check the running image ID and ordinary HTTP readiness. Capture the complete `Ready: <url> commit=<sha> image=<image-id> container=<container-id>` line for the journal. If present, the preceding `Network:` line gives a route for reviewers on another host. On failure capture the error and relevant container logs and stop delivery. Leave a successful release running for independent validation. Preserve volumes and images.

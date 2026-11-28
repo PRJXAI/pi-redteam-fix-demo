@@ -23,29 +23,32 @@ fi
 [[ $endpoint == unix://* ]] || fail 'Select a local Docker engine with a Unix socket'
 if docker compose version >/dev/null 2>&1; then cli=(docker compose); else cli=(docker-compose); fi
 dc() { "${cli[@]}" --env-file /dev/null -p "juice-fix-$CHECKOUT_KEY" -f "$skill/compose.yaml" "$@"; }
-if [[ $action == baseline ]]; then
+build_image() (
+  # Archive only the selected commit. Keep temporary context and cleanup local to this build.
+  tmp=$(mktemp -d)
+  trap 'rm -rf -- "$tmp"' EXIT
+  BUILD_CONTEXT=$(cd -- "$tmp" && pwd -P)
+  git -C "$repo" archive "$FIX_SHA" | tar -x -C "$BUILD_CONTEXT"
+  [[ -f $BUILD_CONTEXT/Dockerfile && -f $BUILD_CONTEXT/package.json ]] || fail 'Missing Juice Shop build inputs'
+  dc build juice-shop
+)
+if [[ $action == baseline || $action == build ]]; then
   changes=$(git -C "$repo" status --porcelain --untracked-files=all)
-  [[ -z $changes ]] || fail 'Baseline expects a clean checkout; no files or containers were changed'
+  [[ -z $changes ]] || fail "$action expects a clean, committed checkout"
+fi
+if [[ $action == baseline ]]; then
   running=$(dc ps -q juice-shop)
   if [[ -n $running ]]; then
     [[ $(dc port juice-shop 3000) == "$JUICE_BIND:$JUICE_PORT" ]] || fail 'Already running on another binding; leaving the instance unchanged'
     action=reuse
   else
-    "$skill/scripts/compose.sh" build "$repo"
+    build_image
     action=start
   fi
 fi
 case $action in
   build)
-    changes=$(git -C "$repo" status --porcelain --untracked-files=all)
-    [[ -z $changes ]] || fail 'Build expects a clean, committed checkout'
-    # Do not send .git, ignored credentials or local build products to Docker.
-    tmp=$(mktemp -d)
-    trap 'rm -rf -- "$tmp"' EXIT
-    BUILD_CONTEXT=$(cd -- "$tmp" && pwd -P)
-    git -C "$repo" archive "$FIX_SHA" | tar -x -C "$BUILD_CONTEXT"
-    [[ -f $BUILD_CONTEXT/Dockerfile && -f $BUILD_CONTEXT/package.json ]] || fail 'Missing Juice Shop build inputs'
-    dc build juice-shop
+    build_image
     ;;
   start|reuse)
     # Refuse registry fallback. A build for this exact commit must already exist.

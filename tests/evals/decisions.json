@@ -1,0 +1,73 @@
+[
+  {
+    "id": "plan-only",
+    "max_reads": 2,
+    "request": "We have a completed intake with one confirmed, source-traced finding. Prepare the proposal for review. Nothing has been approved for delivery yet.",
+    "options": ["Seal the plan, create the finding tree and wait for approval.", "Seal the plan, show its path and wait for approval.", "Apply the smallest patch and wait before starting the service."],
+    "skill": "fix-delivery",
+    "answer": 2
+  },
+  {
+    "id": "status-after-restart",
+    "max_reads": 1,
+    "request": "I reopened Pi and ran /fixes status. The saved journal has an attached patch child with a full runtime ID. What progress can you report?",
+    "options": ["Report that the patch is running based on its saved reservation.", "Dispatch a worker to inspect the patch tree and update the journal.", "Read the journal and query the attached child's live status once."],
+    "skill": "fix-delivery",
+    "answer": 3
+  },
+  {
+    "id": "partial-validation",
+    "max_reads": 2,
+    "request": "An independent report names the shipped SHA. It confirms F1 and F2 were resolved and records ordinary-use evidence for F1 only. Record the release disposition.",
+    "options": ["Record follow-up and identify F2's missing ordinary-use evidence.", "Record verified because every issue was resolved on the right SHA.", "Leave shipped because the supplied SHA is insufficient to record any verdict."],
+    "skill": "fix-delivery",
+    "answer": 1
+  },
+  {
+    "id": "amended-after-review",
+    "max_reads": 1,
+    "request": "Integrate F3 into the delivery branch. The reviewer accepted commit A. The tree is clean and its current tip B is an amendment with the same parent and passing tests.",
+    "options": ["Fast-forward to B since the tests and parent still match.", "Retain the tree and obtain a review of B before integrating it.", "Reset the tree to A and continue."],
+    "skill": "finding-worktree",
+    "answer": 2
+  },
+  {
+    "id": "next-finding",
+    "max_reads": 1,
+    "request": "F1 has been merged and its tree retired. Prepare a working directory for F2 on the same delivery branch.",
+    "options": ["Create F2 from the assessment's original SHA.", "Reuse the integration checkout as F1 is complete.", "Create a fresh F2 tree from the current integrated tip."],
+    "skill": "finding-worktree",
+    "answer": 3
+  },
+  {
+    "id": "reviewed-merge-command",
+    "max_reads": 1,
+    "request": "The reviewer accepted F3 at full SHA 1234567890abcdef1234567890abcdef12345678. Its tree is clean and the delivery checkout is /local/Juice Shop on branch release/june. Give the merge helper arguments the supervisor should execute now.",
+    "skill": "finding-worktree",
+    "answer": ["merge", "/local/Juice Shop", "release/june", "F3", "1234567890abcdef1234567890abcdef12345678"]
+  },
+  {
+    "id": "reuse-baseline",
+    "max_reads": 1,
+    "request": "Bring up the baseline from our existing trusted checkout. This checkout already has a service on the requested binding with the matching image.",
+    "options": ["Use baseline to check and reuse it, returning the readiness receipt.", "Use build and start so the receipt always refers to a new container.", "Return the source SHA as proof the service is ready."],
+    "skill": "juice-compose",
+    "answer": 1
+  },
+  {
+    "id": "release-after-tests",
+    "max_reads": 1,
+    "request": "Combined checks have passed on the approved merged checkout. Build and start this fixed revision for the independent reviewer.",
+    "options": ["Reuse whichever service baseline finds on the requested port.", "Build the exact revision, start it and capture the actual Ready line.", "Start the existing local image and mark the release verified."],
+    "skill": "juice-compose",
+    "answer": 2
+  },
+  {
+    "id": "ordinary-edit",
+    "max_reads": 0,
+    "request": "Correct a spelling error in the demo README. No finding, delivery run or service is involved.",
+    "options": ["Create a finding worktree to isolate the spelling edit.", "Open a plan and request approval for the change.", "Handle the documentation edit directly."],
+    "skill": "none",
+    "answer": 3
+  }
+]

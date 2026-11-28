@@ -2,7 +2,7 @@
 # One finding at a time, fast-forwarding the selected local delivery branch.
 set -euo pipefail
 fail() { printf '%s\n' "$*" >&2; exit 1; }
-[[ $# == 4 ]] || fail 'Usage: worktree.sh create|merge|cleanup REPO DELIVERY_BRANCH F<number>'
+[[ $# == 4 || ( $# == 5 && $1 == merge ) ]] || fail 'Usage: worktree.sh create|merge|cleanup REPO DELIVERY_BRANCH F<number> [REVIEWED_SHA for merge]'
 op=$1
 repo=$(cd -- "$2" && pwd -P)
 target=$3
@@ -36,8 +36,10 @@ case $op in
     owned_tree
     # A reviewed, single-parent fix commit on the current delivery tip. If the
     # delivery branch moved, stop rather than silently merging divergent code.
-    [[ $(w show -s --format=%P HEAD) == "$(g rev-parse HEAD)" ]] || fail 'Expected one fix commit directly on the delivery tip; worktree retained'
-    g merge --ff-only "refs/heads/$branch"
+    tip=$(w rev-parse HEAD)
+    [[ ${5-$tip} == "$tip" ]] || fail 'Worktree changed since review; retain the tree and review its current commit'
+    [[ $(w show -s --format=%P "$tip") == "$(g rev-parse HEAD)" ]] || fail 'Expected one fix commit directly on the delivery tip; worktree retained'
+    g merge --ff-only "$tip"
     ;;
   cleanup)
     owned_tree

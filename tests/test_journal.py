@@ -55,6 +55,12 @@ class JournalTest(unittest.TestCase):
         ready = 'Ready: http://127.0.0.1:3031 commit=%s image=sha256:%s container=%s' % (sha, 'a' * 64, 'b' * 12)
         (run / 'FIXREPORT.md').write_text('F1 delivered')
         self.cli('ship', '--run', run, ready.replace(sha, '0' * 40), error='does not match')
+        for host_port, error in [('localhost:3031', 'Ready:'), ('0.0.0.0:3031', 'concrete IP'),
+                                 ('127.0.0.1:65536', 'valid port'), ('127.0.0.1:3031/path', 'Ready:')]:
+            with self.subTest(endpoint=host_port):
+                self.cli('ship', '--run', run, ready.replace('127.0.0.1:3031', host_port), error=error)
+        self.assertEqual(json.loads(self.cli('status'))['stage'], 'delivering')
+        self.assertFalse((run / 'VALIDATION.md').exists())
         self.cli('ship', '--run', run, ready)
         self.assertIn(sha, (run / 'VALIDATION.md').read_text())
         report = self.ws / 'independent review.md'
@@ -71,6 +77,17 @@ class JournalTest(unittest.TestCase):
         state = json.loads(self.cli('status'))
         self.assertEqual(state['stage'], 'verified')
         self.assertEqual(len(state['reviews']), 2)
+
+    def test_ipv6_readiness_handoff(self):
+        run = self.plan()
+        self.cli('begin', '--run', run)
+        self.git('commit', '-q', '--allow-empty', '-m', 'fix: fixture')
+        sha = self.git('rev-parse', 'HEAD')
+        url = 'http://[::1]:3031'
+        ready = f"Ready: {url} commit={sha} image=sha256:{'a' * 64} container={'b' * 12}"
+        (run / 'FIXREPORT.md').write_text('F1 delivered')
+        self.assertEqual(json.loads(self.cli('ship', '--run', run, ready))['release']['url'], url)
+        self.assertIn(url, (run / 'VALIDATION.md').read_text())
 
     def test_discovery_and_explicit_selection(self):
         self.assertIn('No delivery yet', self.cli('status'))

@@ -2,6 +2,8 @@
 
 This repository is the Pi review workspace. Juice Shop lives in a separate checkout, usually `../juice-shop`. Application patches belong to that checkout. Reports and run state live here so they survive disposal of a patch worktree.
 
+For Pi setup and operation, follow the requested step in [llms.txt](llms.txt). Select the skill for the immediate operation from its description. Read its entry point, then open a reference only when the current step calls for it. For skill changes, run `python3 tests/eval_skills.py` from this workspace.
+
 ## Structure
 
 - [`.pi/prompts/`](.pi/prompts/) defines the slash commands. [`.pi/extensions/`](.pi/extensions/) handles interactive model selection before Pi expands a prompt.

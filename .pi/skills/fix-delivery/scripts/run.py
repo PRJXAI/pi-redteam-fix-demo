@@ -2,6 +2,7 @@
 """Local delivery journal. No network, application-code edits or assessment execution."""
 import argparse
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -110,6 +111,19 @@ def model_config(role='delivery', spec=None):
 def check_base(s):
     if git(s['repo'], 'rev-parse', 'HEAD') != s['base'] or git(s['repo'], 'branch', '--show-current') != s['branch']:
         raise ValueError('Delivery branch or HEAD changed since planning. Inspect the checkout and use /fixes new to re-plan.')
+
+
+def release_receipt(line):
+    match = re.fullmatch(
+        r'Ready: (?P<url>http://(?:[0-9.]+|\[[0-9a-fA-F:]+\]):[1-9][0-9]{0,4}) '
+        r'commit=(?P<sha>[0-9a-f]{40}|[0-9a-f]{64}) image=(?P<image>sha256:[0-9a-f]{64}) '
+        r'container=(?P<container>[0-9a-f]{12,64})', line)
+    if not match:
+        raise ValueError('Expected the complete Ready: line from compose.sh start.')
+    host, port = match['url'][len('http://'):].rsplit(':', 1)
+    if ipaddress.ip_address(host.strip('[]')).is_unspecified or int(port) > 65535:
+        raise ValueError('Expected a readiness receipt with a concrete IP address and valid port.')
+    return match.groupdict()
 
 
 def main():
@@ -231,16 +245,18 @@ def main():
                 s.update(stage='delivering')
             save(path, s)
         elif action == 'ship':
-            m = re.fullmatch(r'Ready: (http://127\.0\.0\.1:\d+) commit=([0-9a-f]{40,64}) image=(sha256:[0-9a-f]{64}) container=([0-9a-f]{12,64})', args.ready)
-            if not m or git(s['repo'], 'rev-parse', 'HEAD') != m[2] or m[2] == s['base'] or git(s['repo'], 'branch', '--show-current') != s['branch']:
+            release = release_receipt(args.ready)
+            sha = release['sha']
+            if git(s['repo'], 'rev-parse', 'HEAD') != sha or sha == s['base'] or git(s['repo'], 'branch', '--show-current') != s['branch']:
                 raise ValueError('Readiness receipt does not match a new commit on the delivery branch.')
-            git(s['repo'], 'merge-base', '--is-ancestor', s['base'], m[2])
+            git(s['repo'], 'merge-base', '--is-ancestor', s['base'], sha)
             if not (path / 'FIXREPORT.md').is_file():
                 raise ValueError('Record per-finding delivery results in FIXREPORT.md before handoff.')
-            s.update(stage='shipped', release=dict(zip(('url', 'sha', 'image', 'container'), m.groups())))
+            s.update(stage='shipped', release=release)
             (path / 'VALIDATION.md').write_text(
                 '# Independent validation request (not a result)\n\n'
-                f'Release: `{m[2]}`\n\nLocal URL: {m[1]}\n\nImage: `{m[3]}`\n\nContainer: `{m[4]}`\n\n'
+                f"Release: `{sha}`\n\nLocal URL: {release['url']}\n\n"
+                f"Image: `{release['image']}`\n\nContainer: `{release['container']}`\n\n"
                 'Scope: the shipped finding IDs in FIXREPORT.md. For each ID, return a disposition, '
                 'normal-behavior result and evidence reference in a separate report. Include the tested '
                 'release SHA. Do not include credentials or raw sensitive data.\n\n'

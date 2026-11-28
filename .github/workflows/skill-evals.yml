@@ -1,0 +1,49 @@
+name: Lint and test skills
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install linters
+        run: |
+          python -m pip install ruff==0.15.10 PyYAML==6.0.3
+          if ! command -v shellcheck; then
+            sudo apt-get update -qq
+            sudo apt-get install -y shellcheck
+          fi
+      - name: Lint skill metadata, references and YAML
+        run: python tests/lint_skills.py
+      - name: Lint Python
+        run: ruff check .pi/skills tests
+      - name: Lint shell helpers
+        run: find .pi/skills scripts tests -name '*.sh' -type f -exec shellcheck {} +
+
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Run the offline skill evals
+        shell: bash
+        run: python3 tests/eval_skills.py | tee "$RUNNER_TEMP/skill-evals.json"
+      - name: Save the eval report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: skill-evals
+          path: ${{ runner.temp }}/skill-evals.json
