@@ -1,5 +1,6 @@
 """Offline operator journeys, using the same CLI and paths as the skill."""
 import json
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -136,6 +137,26 @@ class JournalTest(unittest.TestCase):
         self.assertIsNone(json.loads(self.cli('model'))['model'])
         # Clearing the delivery preference must not touch the assessment choice.
         self.assertEqual(json.loads(self.cli('redteam-model'))['redteam_model'], 'provider/assessor')
+
+    def test_setup_provides_child_roles(self):
+        roles = json.loads(self.cli('agents'))['roles']
+        self.assertEqual(roles, {'delivery': ['scout', 'worker', 'reviewer'], 'assessment': ['assessor']})
+        self.assertEqual(json.loads(self.cli('agents'))['agents']['assessor']['state'], 'available')
+        self.assertFalse((self.ws / '.pi/agents/assessor.md').exists())
+        saved = json.loads(self.cli('redteam-model', 'provider/assessor'))
+        self.assertEqual([Path(p).name for p in saved['provided']], ['assessor.md'])
+        self.assertEqual(json.loads(self.cli('agents'))['agents']['assessor']['state'], 'provided')
+        (self.ws / '.pi/agents/assessor.md').write_text('operator brief')
+        self.assertEqual(json.loads(self.cli('agents'))['agents']['assessor']['state'], 'customized')
+        self.assertEqual(json.loads(self.cli('model', 'provider/example'))['provided'], [])
+        self.assertEqual(json.loads(self.cli('model'))['model'], 'provider/example')
+        self.assertEqual(json.loads(self.cli('redteam-model'))['redteam_model'], 'provider/assessor')
+
+    def test_workspace_pins_no_model_id(self):
+        settings = json.loads((Path(__file__).resolve().parents[1] / '.pi/settings.json').read_text())
+        self.assertEqual(settings['packages'], ['npm:pi-subagents'])
+        pinned = [v for v in json.dumps(settings).split('"') if re.fullmatch(r'[\w.-]+/[\w./+-]+', v)]
+        self.assertEqual(pinned, [])
 
     def test_legacy_model_config_still_reads(self):
         cfg = self.ws / '.pi' / 'fix-delivery.json'

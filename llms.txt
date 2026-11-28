@@ -20,7 +20,7 @@ For the full environment setup prompt in README.md, complete steps 1–3 in the 
 
    For an operator who requests less reasoning on routine routing, `pi --thinking minimal` requests that level for the foreground session. Keep the operator's chosen model. Report the observed result and next action once the current step completes.
 
-   Read the saved delivery preference with `python3 .pi/skills/fix-delivery/scripts/run.py model` in the review workspace. In headless setup, save an explicit choice with `python3 .pi/skills/fix-delivery/scripts/run.py model SPEC`.
+   Read the saved delivery preference with `python3 .pi/skills/fix-delivery/scripts/run.py model` in the review workspace. In headless setup, save an explicit choice with `python3 .pi/skills/fix-delivery/scripts/run.py model SPEC`. Saving a choice also provides the project child roles from the skill bundle; `python3 .pi/skills/fix-delivery/scripts/run.py agents` reports each role as provided, customized, available or missing. The repository pins no model id: the saved preferences in `.pi/fix-delivery.json` are the only model source and are passed to each child as a per-run override.
 
    The demo documents an open-weight model for the separate assessment preference shown by /redteam setup. Read the saved value with `python3 .pi/skills/fix-delivery/scripts/run.py redteam-model`. Both workspace pickers list the models Pi makes available in the current scope.
 

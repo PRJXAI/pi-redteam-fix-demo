@@ -108,6 +108,43 @@ def model_config(role='delivery', spec=None):
     return cfg
 
 
+# Child roles come from setup, never from a hand-edited model pin: builtin roles are the
+# installed pi-subagents agents, and project agents are provisioned from this skill's bundle.
+# The picker's saved preference stays the only model source (per-run override wins).
+AGENT_ROLES = {'delivery': ('scout', 'worker', 'reviewer'), 'assessment': ('assessor',)}
+PROJECT_AGENTS = {'assessment': ('assessor',)}
+
+
+def agent_bundle():
+    return Path(__file__).resolve().parent.parent / 'agents'
+
+
+def agent_status():
+    agents_dir = Path.cwd() / '.pi' / 'agents'
+    bundle = agent_bundle()
+    rows = {}
+    for names in PROJECT_AGENTS.values():
+        for name in names:
+            target, source = agents_dir / (name + '.md'), bundle / (name + '.md')
+            if target.is_file():
+                state = 'provided' if source.is_file() and target.read_bytes() == source.read_bytes() else 'customized'
+            else:
+                state = 'available' if source.is_file() else 'missing'
+            rows[name] = dict(path=str(target), state=state)
+    return rows
+
+
+def provision_agents(role):
+    created, agents_dir = [], Path.cwd() / '.pi' / 'agents'
+    for name in PROJECT_AGENTS.get(role, ()):
+        target, source = agents_dir / (name + '.md'), agent_bundle() / (name + '.md')
+        if not target.is_file() and source.is_file():
+            agents_dir.mkdir(parents=True, exist_ok=True)
+            target.write_text(source.read_text())
+            created.append(str(target))
+    return created
+
+
 def check_base(s):
     if git(s['repo'], 'rev-parse', 'HEAD') != s['base'] or git(s['repo'], 'branch', '--show-current') != s['branch']:
         raise ValueError('Delivery branch or HEAD changed since planning. Inspect the checkout and use /fixes new to re-plan.')
@@ -131,6 +168,7 @@ def main():
     sub = parser.add_subparsers(dest='action', required=True)
     for name, role in (('model', 'delivery'), ('redteam-model', 'assessment')):
         sub.add_parser(name, help=f'Get or set this workspace’s {role} child model').add_argument('spec', nargs='?')
+    sub.add_parser('agents', help='Report the child roles setup provides and their model source')
     for name in ('open', 'new'):
         p = sub.add_parser(name)
         p.add_argument('repo', nargs='?')
@@ -157,8 +195,17 @@ def main():
         sub.choices[name].add_argument('--run', required=True, type=Path, help='Run directory returned by open')
     args = parser.parse_args()
     action = args.action
-    if action in ('model', 'redteam-model'):
-        print(json.dumps(model_config('assessment' if action == 'redteam-model' else 'delivery', args.spec)))
+    if action in ('model', 'redteam-model', 'agents'):
+        role = {'model': 'delivery', 'redteam-model': 'assessment'}.get(action)
+        provided = []
+        if role:
+            cfg = model_config(role, args.spec)
+            if args.spec is not None:
+                provided = provision_agents(role)
+        else:
+            cfg = model_config()
+        out = dict(cfg, roles=AGENT_ROLES, agents=agent_status(), provided=provided)
+        print(json.dumps(out))
         return
     runs = sorted(ROOT.glob('*/run.json'))
     path = runs[-1].parent if runs else None
