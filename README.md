@@ -54,6 +54,8 @@ pi
 Each opens a picker: ↑/↓ + Enter to choose a model, or `inherit` to use the worker's default; Esc cancels.
 `/fixes setup` sets the model for the patch & review workers; `/redteam setup` sets it for the attack worker. Choices are saved to this workspace only — your main Pi model is untouched.
 
+> **Tip — pick an open-weight model for the attack worker.** `/redteam` asks its sub-agent to write and run exploits. Even against this intentionally vulnerable, self-owned target, a heavily safety-tuned hosted model may refuse or stall mid-run. An open-weight model (run locally or via a permissive provider) avoids those interruptions and keeps the red-team loop flowing. The `/fixes` workers do ordinary code edits, so any capable model is fine there.
+
 > No picker? Make sure Pi is open in this trusted directory and run `/reload`. If `pi-subagents` is missing: `pi install --local npm:pi-subagents`, then `/reload`.
 
 ### 4. Pi — red-team the app
