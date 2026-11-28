@@ -39,12 +39,18 @@ class SkillEvalTest(unittest.TestCase):
         self.assertIn('(llms.txt)', content)
         self.assertNotIn('JUICE_BIND=127.0.0.1', content)
         prompts = re.findall(r'^```text\n(.*?)^```$', content, re.MULTILINE | re.DOTALL)
-        setup_steps = ('llms.txt', '/model', '/fixes setup', './scripts/start-demo.sh')
-        self.assertTrue(any(all(step in prompt for step in setup_steps) for prompt in prompts),
-                        'README needs one pasteable Pi prompt covering the runbook, model setup and baseline startup.')
+        setup_prompt = next((prompt for prompt in prompts if 'llms.txt' in prompt), None)
+        self.assertIsNotNone(setup_prompt, 'README needs a pasteable Pi setup prompt.')
         runbook = (ROOT / 'llms.txt').read_text()
+        for name, instructions, preflight in (('README setup prompt', setup_prompt, 'pi-subagents'),
+                                              ('llms.txt', runbook, 'pi --version')):
+            with self.subTest(guide=name):
+                for command in (preflight, './scripts/start-demo.sh'):
+                    self.assertIn(command, instructions)
+                    before_command = instructions.split(command, 1)[0]
+                    for picker in ('/model', '/fixes setup', '/redteam setup'):
+                        self.assertIn(picker, before_command, f'Suggest {picker} before {command}.')
         for guide in (content, runbook):
-            self.assertIn('/redteam setup', guide)
             self.assertIn('open-weight', guide)
             self.assertIn('0.0.0.0', guide)
         for target in re.findall(r'(?:\.pi/(?:prompts|skills|extensions)|scripts|docs)/[\w./-]+\.(?:md|sh|py|js)', runbook):

@@ -28,13 +28,13 @@ If you previously exported `JUICE_BIND`, run `unset JUICE_BIND` before launching
 
 ```text
 Read ./llms.txt and prepare the full local Juice Shop environment for me now.
-Check the prerequisites, install pi-subagents locally if missing, and
-verify that the scout, worker and reviewer are available.
+In your first reply, offer /model for this Pi session, /fixes setup for
+delivery, and /redteam setup for assessment. Wait for my reply. I can
+say “keep current” or use the pickers I want and then say “continue setup”.
 
-Help me configure the models. Guide me through /model for this Pi session
-and /fixes setup for the delivery workers. Show me how to keep my current
-choices or pick available models. Report the saved delivery and assessment
-model preferences separately.
+After my choice, check the prerequisites, install pi-subagents locally if
+missing, and verify that the scout, worker and reviewer are available.
+Report the saved delivery and assessment model preferences separately.
 
 Run ./scripts/start-demo.sh yourself to start or reuse ../juice-shop with
 the default bind on all IPv4 interfaces. If I need to reload Pi or start
@@ -49,12 +49,12 @@ When Pi prompts you, type these commands in the **same Pi session**.
 
 | What you’re configuring | What to do in Pi |
 |---|---|
-| A newly installed extension | Type `/reload` if Pi asks to load it. |
 | The model answering you | Type `/model` to choose from the available models, or tell Pi to keep the current one. |
 | The model used by delivery workers | Type `/fixes setup`. Use the arrow keys and Enter to select a model, keep the saved choice, or choose `inherit` to use each worker’s configured default. |
 | The assessment-model preference | `/redteam setup` has its own saved preference. The demo’s documented configuration uses an open-weight model for this role. |
+| A newly installed extension | Type `/reload` if Pi asks to load it. |
 
-The workspace pickers show models in Pi’s active scope, or all available provider models if no scope is set. After using a picker, type `continue setup`. Pi reads back the saved preferences and finishes setup.
+The workspace pickers show models in Pi’s active scope, or all available provider models if no scope is set. When you finish choosing models, type `continue setup` once. To keep all current choices, reply `keep current`. Pi then checks prerequisites and starts the baseline.
 
 When you have a completed intake for the checked-out revision, run this in Pi to produce a plan. If the report is elsewhere, substitute its path.
 
