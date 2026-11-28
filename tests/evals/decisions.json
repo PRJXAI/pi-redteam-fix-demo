@@ -8,6 +8,14 @@
     "answer": 2
   },
   {
+    "id": "plan-agent",
+    "max_reads": 2,
+    "request": "An existing intake is ready for planning. In the active workspace pi-subagents 0.90.0 lists scout, worker and reviewer as executable. Which journal role and Pi agent should the supervisor use to inspect local source before sealing the plan?",
+    "options": ["Reserve scout and dispatch scout to seal FIXPLAN.md.", "Reserve plan and wait for a separate planner agent to be installed.", "Reserve plan, dispatch scout for source citations, then have the supervisor write and seal FIXPLAN.md."],
+    "skill": "fix-delivery",
+    "answer": 3
+  },
+  {
     "id": "status-after-restart",
     "max_reads": 1,
     "request": "I reopened Pi and ran /fixes status. The saved journal has an attached patch child with a full runtime ID. What progress can you report?",

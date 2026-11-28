@@ -37,11 +37,16 @@ class SkillEvalTest(unittest.TestCase):
         self.assertEqual(list(broken_links(readme)), [])
         content = readme.read_text()
         self.assertIn('(llms.txt)', content)
+        self.assertNotIn('JUICE_BIND=127.0.0.1', content)
         prompts = re.findall(r'^```text\n(.*?)^```$', content, re.MULTILINE | re.DOTALL)
         setup_steps = ('llms.txt', '/model', '/fixes setup', './scripts/start-demo.sh')
         self.assertTrue(any(all(step in prompt for step in setup_steps) for prompt in prompts),
                         'README needs one pasteable Pi prompt covering the runbook, model setup and baseline startup.')
         runbook = (ROOT / 'llms.txt').read_text()
+        for guide in (content, runbook):
+            self.assertIn('/redteam setup', guide)
+            self.assertIn('open-weight', guide)
+            self.assertIn('0.0.0.0', guide)
         for target in re.findall(r'(?:\.pi/(?:prompts|skills|extensions)|scripts|docs)/[\w./-]+\.(?:md|sh|py|js)', runbook):
             with self.subTest(path=target):
                 self.assertTrue((ROOT / target).is_file())

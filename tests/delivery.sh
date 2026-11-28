@@ -79,7 +79,9 @@ case "$*" in
   "build juice-shop") [[ -z ${FAIL_BUILD:-} && $FIX_SHA == "$EXPECTED_SHA" && -f $BUILD_CONTEXT/F2 && ! -e $BUILD_CONTEXT/.git && ! -e $BUILD_CONTEXT/ignored ]];;
   "ps -q juice-shop") if [[ -z ${STATE:-} || -e ${STATE:-} ]]; then echo abcdef012345; fi;;
   "port juice-shop 3000") echo "${JUICE_BIND:-0.0.0.0}:${BOUND_PORT:-3031}";;
-  "up -d --no-build --pull never --force-recreate juice-shop") if [[ -n ${STATE:-} ]]; then touch "$STATE"; fi;;
+  "up -d --no-build --pull never --force-recreate juice-shop")
+    printf 'publish %s:%s\n' "$JUICE_BIND" "$JUICE_PORT" >> "$LOG"
+    if [[ -n ${STATE:-} ]]; then touch "$STATE"; fi;;
   down) :;;
   *) exit 31;;
 esac
@@ -111,6 +113,7 @@ assert state["stage"] == "shipped" and state["release"]["sha"] == os.environ["EX
 [[ -s $run/VALIDATION.md ]]
 default_ready=$(JUICE_BIND='' "$ctl" start "$repo")
 [[ $default_ready == "Ready: http://127.0.0.1:3031 commit=$EXPECTED_SHA image=$IMAGE_ID container=abcdef012345" ]]
+grep -qx 'publish 0.0.0.0:3031' "$LOG"
 RUNNING_IMAGE=wrong reject "$ctl" start "$repo"
 STANDALONE_ONLY=1 "$ctl" stop "$repo"
 grep -qx standalone "$LOG"
@@ -118,6 +121,7 @@ grep -qx 'build juice-shop' "$LOG" && grep -qx down "$LOG" || exit 1
 JUICE_PORT=0 reject "$ctl" start "$repo"
 DOCKER_HOST=ssh://remote reject "$ctl" start "$repo"
 # Exercise the public bootstrap with a local Git mirror; never hit GitHub.
+unset JUICE_BIND
 export GIT_CONFIG_GLOBAL="$tmp/gitconfig" STATE="$tmp/running"
 git config --global "url.file://$repo.insteadOf" https://github.com/juice-shop/juice-shop.git
 bootstrap=$project/scripts/start-demo.sh
@@ -128,6 +132,7 @@ FAIL_BUILD=1 reject "$bootstrap" "$checkout"
 : > "$LOG"
 "$bootstrap" "$checkout"
 [[ $(git -C "$checkout" branch --show-current) == remediation && -e $STATE ]]
+grep -qx 'publish 0.0.0.0:3031' "$LOG"
 [[ $(grep -cx context "$LOG") == 1 && $(grep -cx version "$LOG") == 1 ]] || {
   echo 'Cold baseline should discover the engine and Compose CLI once.' >&2; exit 1;
 }
