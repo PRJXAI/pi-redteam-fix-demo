@@ -22,12 +22,18 @@ const runSetup = async (t, { name, command, setup, title, ordinary }) => {
     { provider: 'test', id: 'other' },
     { provider: 'test', id: 'plain', reasoning: false },
   ];
+  // The saved model stays represented by `Keep current`, whether or not it carries a
+  // `:level` suffix, so the level can be changed without changing the model.
+  const strip = value => value.replace(/:(off|minimal|low|medium|high|xhigh|max)$/, '');
   const modelRowsFor = (current) => [
     `Keep current: ${current}`,
-    ...['inherit', ...specs].filter((spec) => spec !== current),
+    ...['inherit', ...specs].filter((spec) => spec !== strip(current)),
   ];
-  const levelRows = ['default', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh'];
-  const levelTitle = `${title} — thinking level`;
+  // `default` names the level the agent files pin, and `run.py model` provisions those
+  // files into the workspace, so assert the row's shape rather than one fixed value.
+  const levelRows = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh'];
+  const levelTitle = spec => `${title} — thinking level for ${spec}`;
+  const isLevel = selTitle => selTitle.startsWith(`${title} — thinking level for `);
 
   const dispatch = async (text, choose) => {
     let input;
@@ -51,49 +57,58 @@ const runSetup = async (t, { name, command, setup, title, ordinary }) => {
     return selects;
   };
 
-  const chooseModel = (spec, level = 'default') => (selTitle, rows) =>
-    selTitle === title ? spec : selTitle === levelTitle ? level : assert.fail(`unexpected select: ${selTitle}`);
-  const choose = (spec, level) => (selTitle, rows) =>
-    selTitle === title ? rows.find((row) => row === spec)
-    : selTitle === levelTitle ? rows.find((row) => row === level)
-    : assert.fail(`unexpected select: ${selTitle}`);
+  const choose = (model, level) => (selTitle, rows) => isLevel(selTitle)
+    ? (level === undefined ? undefined
+      : level === 'default' ? rows.find((row) => row.startsWith('default ')) ?? assert.fail('no default level row')
+      : rows.find((row) => row === level) ?? assert.fail(`no level row: ${level}`))
+    : (model === undefined ? undefined : rows.find((row) => row === model) ?? assert.fail(`no model row: ${model}`));
+
+  const levelsOf = selects => selects.filter(({ title: sel }) => isLevel(sel)).map(({ rows }) => {
+    assert.match(rows[0], /^default \(agent default: /);
+    assert.deepEqual(rows.slice(1), levelRows);
+    return rows[0];
+  });
 
   // Out-of-scope inputs never touch the UI or the journal.
   assert.deepEqual(await dispatch(ordinary, () => assert.fail('no select expected')), []);
   assert.deepEqual(await dispatch(`${setup} extra`, () => assert.fail('no select expected')), []);
   assert.equal(notifications.length, 0);
 
-  // A concrete model is followed by a thinking-level question; the level is saved as a :level suffix.
+  // A concrete model is followed by a thinking-level question; the level saves as a :level suffix.
   let selects = await dispatch(setup, choose('test/example', 'medium'));
-  assert.deepEqual(selects.map(({ title: sel, rows }) => [sel, rows]), [[title, modelRowsFor('inherit')], [levelTitle, levelRows]]);
+  assert.deepEqual(selects.map(({ title: sel, rows }) => [sel, rows.slice(1)]), [[title, specs], [levelTitle('test/example'), levelRows]]);
+  assert.equal(selects[0].rows[0], 'Keep current: inherit');
+  assert.equal(levelsOf(selects).length, 1);
   assert.deepEqual(writes, ['test/example:medium']);
   assert.equal(saved(), 'test/example:medium');
   assert.match(notifications.at(-1).text, /model saved: test\/example:medium$/);
 
-  // Choosing the model's default keeps the saved model without a suffix.
-  selects = await dispatch(setup, choose('test/example', 'default'));
-  assert.deepEqual(selects.map(({ title: sel }) => sel), [title, levelTitle]);
+  // Keeping the current model now asks for a level too; `default` clears the suffix.
+  selects = await dispatch(setup, choose('Keep current: test/example:medium', 'default'));
+  assert.deepEqual(selects.map(({ title: sel, rows }) => [sel, rows.slice(1)]), [[title, ['inherit', ...specs.filter(s => s !== 'test/example')]], [levelTitle('test/example'), levelRows]]);
+  assert.equal(selects[0].rows[0], 'Keep current: test/example:medium');
   assert.deepEqual(writes, ['test/example:medium', 'test/example']);
   assert.equal(saved(), 'test/example');
   assert.match(notifications.at(-1).text, /model saved: test\/example$/);
 
+  // The point of the fix: change only the thinking level, on an unsuffixed model.
+  selects = await dispatch(setup, choose('Keep current: test/example', 'low'));
+  assert.deepEqual(selects.map(({ title: sel }) => sel), [title, levelTitle('test/example')]);
+  assert.deepEqual(writes.at(-1), 'test/example:low');
+  assert.equal(saved(), 'test/example:low');
+  assert.match(notifications.at(-1).text, /model saved: test\/example:low$/);
+
   // Cancelling the level question saves nothing and keeps the previous choice.
   const before = notifications.length;
-  selects = await dispatch(setup, (selTitle, rows) => (selTitle === title ? 'test/other' : undefined));
+  selects = await dispatch(setup, choose('test/other', undefined));
   assert.equal(selects.length, 2);
-  assert.equal(saved(), 'test/example');
+  assert.equal(saved(), 'test/example:low');
   assert.equal(notifications.length, before + 1);
   assert.match(notifications.at(-1).text, /cancelled/);
 
-  // Keeping the saved choice never asks for a level.
-  selects = await dispatch(setup, (selTitle, rows) => rows[0]);
-  assert.deepEqual(selects.map(({ title: sel, rows }) => [sel, rows]), [[title, modelRowsFor('test/example')]]);
-  assert.equal(saved(), 'test/example');
-  assert.match(notifications.at(-1).text, /model unchanged: test\/example$/);
-
   // A non-reasoning model is saved as-is: no level exists to choose.
   selects = await dispatch(setup, choose('test/plain'));
-  assert.deepEqual(selects.map(({ title: sel, rows }) => [sel, rows]), [[title, modelRowsFor('test/example')]]);
+  assert.deepEqual(selects.map(({ title: sel }) => sel), [title]);
   assert.equal(saved(), 'test/plain');
 
   // inherit clears the override.
@@ -101,7 +116,7 @@ const runSetup = async (t, { name, command, setup, title, ordinary }) => {
   assert.equal(selects.length, 1);
   assert.equal(saved(), null);
   assert.match(notifications.at(-1).text, /model saved: inherit$/);
-  assert.deepEqual(writes, ['test/example:medium', 'test/example', 'test/plain', 'inherit']);
+  assert.deepEqual(writes, ['test/example:medium', 'test/example', 'test/example:low', 'test/plain', 'inherit']);
   assert.ok(notifications.every(({ level }) => level === 'info'));
 
   // Cancelling the model question writes nothing.
