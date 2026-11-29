@@ -90,6 +90,29 @@ def save(path, state):
 # Two independent workspace model preferences: delivery children never inherit the
 # assessment choice, and vice versa. `inherit` is stored as null (omit the override).
 MODEL_KEYS = {'delivery': 'model', 'assessment': 'redteam_model'}
+# Pi's thinking levels, the set a per-run model override may carry as a :<level> suffix.
+THINKING_LEVELS = ('off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max')
+
+
+def model_level(spec):
+    # Mirror the runtime's suffix resolution: only a trailing known level is a thinking level;
+    # any other colon tail stays part of the model id.
+    if not isinstance(spec, str):
+        return None
+    colon = spec.rfind(':')
+    if colon == -1:
+        return None
+    level = spec[colon + 1:]
+    return level if level in THINKING_LEVELS else None
+
+
+def parse_model_spec(role, spec):
+    level = model_level(spec)
+    base = spec[:spec.rfind(':')] if level else spec
+    if not isinstance(base, str) or not re.fullmatch(r'[\w.-]+/[\w./:+-]+', base):
+        raise ValueError(f'Expected the {role} model as provider/model with an optional :level thinking '
+                         f'level ({", ".join(THINKING_LEVELS)}), or inherit.')
+    return f'{base}:{level}' if level else base
 
 
 def model_config(role='delivery', spec=None):
@@ -101,12 +124,7 @@ def model_config(role='delivery', spec=None):
     for name in MODEL_KEYS.values():
         cfg.setdefault(name, None)
     if spec is not None:
-        if spec == 'inherit':
-            cfg[key] = None
-        elif isinstance(spec, str) and re.fullmatch(r'[\w.-]+/[\w./:+-]+', spec):
-            cfg[key] = spec
-        else:
-            raise ValueError(f'Expected the {role} model as provider/model, or inherit.')
+        cfg[key] = None if spec == 'inherit' else parse_model_spec(role, spec)
         path.parent.mkdir(exist_ok=True)
         path.write_text(json.dumps(cfg, indent=2) + '\n')
     return cfg
@@ -115,8 +133,8 @@ def model_config(role='delivery', spec=None):
 # Child roles come from setup, never from a hand-edited model pin: builtin roles are the
 # installed pi-subagents agents, and project agents are provisioned from this skill's bundle.
 # The picker's saved preference stays the only model source (per-run override wins).
-AGENT_ROLES = {'delivery': ('scout', 'worker', 'reviewer'), 'assessment': ('assessor',)}
-PROJECT_AGENTS = {'assessment': ('assessor',)}
+AGENT_ROLES = {'delivery': ('scout', 'worker', 'reviewer', 'verifier'), 'assessment': ('assessor',)}
+PROJECT_AGENTS = {'assessment': ('assessor',), 'delivery': ('verifier',)}
 
 
 def agent_bundle():
@@ -154,6 +172,67 @@ def check_base(s):
         raise ValueError('Delivery branch or HEAD changed since planning. Inspect the checkout and use /fixes new to re-plan.')
 
 
+# One primary slot plus finding lanes: a lane is a patch or inspect child reserved
+# for one finding while sibling lanes patch their own worktrees.
+def outstanding(s):
+    return [c for c in ([s['child']] if s.get('child') else []) + list(s.get('lanes') or []) if c]
+
+
+def find_child(s, async_id):
+    for record in outstanding(s):
+        if (record.get('async_id') or 'not-launched') == async_id:
+            return record
+    return None
+
+
+def plan_ids(path, s):
+    text = (path / 'FIXPLAN.md').read_text() if (path / 'FIXPLAN.md').is_file() else ''
+    rows = re.findall(r'^\|\s*(F[1-9][0-9]*)\s*\|', text, re.M)
+    ids = sorted(set(rows or re.findall(r'\bF[1-9][0-9]*\b', text)), key=lambda x: int(x[1:]))
+    if not ids:  # a plan that names no finding rows: the worktrees the supervisor already made
+        repo = Path(s['repo'])
+        ids = sorted({d.name.rsplit('.fix-', 1)[1] for d in repo.parent.glob(repo.name + '.fix-F*')},
+                     key=lambda x: int(x[1:]))
+    return ids
+
+
+def integrated(s):
+    return set(re.findall(r'\bfix\((F[1-9][0-9]*)\)', git(s['repo'], 'log', '--format=%s', f"{s['base']}..HEAD")))
+
+
+def next_step(path, s):
+    running = outstanding(s)
+    if running:
+        who = ', '.join(f"{c['role']}{' ' + c['finding'] if c.get('finding') else ''}"
+                        f":{c['async_id'] or 'not-launched'}" for c in running)
+        return dict(next=f'Outstanding child ({who}): inspect it, then settle it before the next dispatch.')
+    journal = 'python3 .pi/skills/fix-delivery/scripts/run.py'
+    if s['stage'] == 'planning':
+        plan = path / 'FIXPLAN.md'
+        if not plan.is_file() or not plan.stat().st_size:
+            return dict(next=f'Write FIXPLAN.md in {path}, then: {journal} seal --run {path}')
+        return dict(next=f'{journal} seal --run {path}')
+    if s['stage'] == 'planned':
+        return dict(next='/fixes apply')
+    if s['stage'] == 'delivering':
+        planned = plan_ids(path, s)
+        if not planned:
+            return dict(next='The sealed plan names no finding IDs and no finding worktree exists; '
+                             'read FIXPLAN.md and create the first finding worktree.')
+        pending = [i for i in planned if i not in integrated(s)]
+        if pending:
+            finding = pending[0]
+            tree = Path(str(s['repo']) + '.fix-' + finding)
+            if not tree.exists():
+                return dict(next=f'bash .pi/skills/finding-worktree/scripts/worktree.sh create '
+                                 f'{s["repo"]} {s["branch"]} {finding}')
+            return dict(next=f'{journal} reserve --run {path} patch {tree} --finding {finding} --lane, '
+                             'then dispatch the patch worker on the saved model')
+        return dict(next=f'{journal} reserve --run {path} release {s["repo"]}, dispatch the release worker, '
+                         'then ship with its Ready: line')
+    return dict(next=NEXT[s['stage']])
+
+
 def release_receipt(line):
     match = re.fullmatch(
         r'Ready: (?P<url>http://(?:[0-9.]+|\[[0-9a-fA-F:]+\]):[1-9][0-9]{0,4}) '
@@ -171,8 +250,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='action', required=True)
     for name, role in (('model', 'delivery'), ('redteam-model', 'assessment')):
-        sub.add_parser(name, help=f'Get or set this workspace’s {role} child model').add_argument('spec', nargs='?')
+        sub.add_parser(name, help=f'Get or set this workspace’s {role} child model '
+                                  f'(provider/model with an optional :level thinking level, or inherit)') \
+            .add_argument('spec', nargs='?')
     sub.add_parser('agents', help='Report the child roles setup provides and their model source')
+    nxt = sub.add_parser('next', help='Print the exact next command for the saved stage')
+    nxt.add_argument('--run', default=None, type=Path)
     sub.add_parser('note', help='Record an operator-visible fact in the run journal').add_argument('text')
     sub.add_parser('amend', help='Re-seal an amended plan after the operator acknowledged the change').add_argument('reason')
     for name in ('open', 'new'):
@@ -191,6 +274,7 @@ def main():
     reserve.add_argument('role', choices=['plan', 'patch', 'inspect', 'release', 'validation'])
     reserve.add_argument('target', type=Path, help='Source checkout or isolated worktree')
     reserve.add_argument('--finding', default=None)
+    reserve.add_argument('--lane', action='store_true', help='Run this patch or inspect child alongside lanes for other findings')
     attach = sub.add_parser('attach')
     attach.add_argument('async_id')
     attach.add_argument('--artifacts', default=None)
@@ -210,17 +294,25 @@ def main():
                 provided = provision_agents(role)
         else:
             cfg = model_config()
-        out = dict(cfg, roles=AGENT_ROLES, agents=agent_status(), provided=provided)
+        out = dict(cfg, model_level=model_level(cfg['model']), redteam_model_level=model_level(cfg['redteam_model']),
+                   roles=AGENT_ROLES, agents=agent_status(), provided=provided)
         print(json.dumps(out))
         return
     runs = sorted(ROOT.glob('*/run.json'))
     path = runs[-1].parent if runs else None
-    if hasattr(args, 'run'):
+    if getattr(args, 'run', None) is not None:
         path = args.run.resolve(strict=True)
         if path.parent != ROOT or not (path / 'run.json').is_file():
             raise ValueError('Expected a saved run directory in this workspace.')
+    if action == 'next':
+        if not path:
+            print('No delivery yet. Next: /fixes (plan only).')
+            return
+        state = snapshot(path)
+        print(json.dumps(dict(next_step(path, state), stage=state['stage'], run=str(path)), indent=2))
+        return
     if action == 'new' or (action == 'open' and not path):
-        if path and snapshot(path).get('child'):
+        if path and outstanding(snapshot(path)):
             raise ValueError('Resolve the current child before opening a new run. See /fixes status.')
         repo, findings = inputs(args.repo, args.findings)
         branch = git(repo, 'branch', '--show-current')
@@ -244,16 +336,25 @@ def main():
         if action in required and s['stage'] not in required[action]:
             raise ValueError(f"Cannot {action} while {s['stage']}. {NEXT[s['stage']]}")
         child = s.get('child')
-        if child and action not in ('status', 'open', 'attach', 'settle', 'note'):
-            raise ValueError('An outstanding child owns this step. Inspect /fixes status; do not dispatch twice.')
+        if outstanding(s) and action not in ('status', 'open', 'attach', 'settle', 'note'):
+            if not (action == 'reserve' and getattr(args, 'lane', False) and not child):
+                raise ValueError('An outstanding child owns this step. Inspect /fixes status; do not dispatch twice.')
         if action == 'reserve':
-            allowed = {'plan': ('planning',), 'patch': ('delivering',), 'inspect': ('delivering',),
+            allowed = {'plan': ('planning',), 'patch': ('delivering',),
+                       'inspect': ('planning', 'delivering'),
                        'release': ('delivering',), 'validation': ('shipped', 'follow-up')}
             if s['stage'] not in allowed[args.role]:
                 raise ValueError(f"Cannot dispatch {args.role} while {s['stage']}.")
+            if getattr(args, 'lane', False) and (args.role not in ('patch', 'inspect') or not args.finding):
+                raise ValueError('A lane reservation needs the patch or inspect role with a finding ID.')
+            if getattr(args, 'lane', False) and any(c.get('finding') == args.finding for c in s.get('lanes') or []):
+                raise ValueError('This finding already has an open lane. Settle it first.')
             target = args.target.resolve(strict=True)
-            if args.role in ('patch', 'inspect'):
-                finding = args.finding or ''
+            finding = args.finding or ''
+            if args.role == 'inspect' and not re.fullmatch(r'F[1-9][0-9]*', finding):
+                if target != Path(s['repo']):
+                    raise ValueError('A scoped assessment inspects the recorded checkout, not a finding tree.')
+            elif args.role in ('patch', 'inspect'):
                 if (not re.fullmatch(r'F[1-9][0-9]*', finding) or target != Path(s['repo'] + '.fix-' + finding)
                         or git(target, 'branch', '--show-current') != 'fix/' + s['branch'] + '/' + finding
                         or git(target, 'rev-parse', '--path-format=absolute', '--git-common-dir') !=
@@ -261,19 +362,29 @@ def main():
                     raise ValueError('Expected the isolated worktree and branch for this finding.')
             elif target != Path(s['repo']) or args.finding is not None:
                 raise ValueError('Use the recorded source checkout for this role, without a finding ID.')
-            s['child'] = dict(role=args.role, finding=args.finding, target=str(target),
-                              base=git(target, 'rev-parse', 'HEAD'), async_id=None, model=model_config()['model'])
+            record = dict(role=args.role, finding=args.finding, target=str(target),
+                          base=git(target, 'rev-parse', 'HEAD'), async_id=None, model=model_config()['model'])
+            if getattr(args, 'lane', False):
+                s.setdefault('lanes', []).append(record)
+            else:
+                s['child'] = record
             save(path, s)
         elif action == 'attach':
-            if not child or child['async_id'] or args.async_id == 'not-launched':
+            record = next((c for c in outstanding(s) if not c['async_id']), None)
+            if not record or args.async_id == 'not-launched':
                 raise ValueError('Expected a reserved child without a runtime ID.')
-            child.update(async_id=args.async_id, artifacts=args.artifacts)
+            record.update(async_id=args.async_id, artifacts=args.artifacts)
             save(path, s)
         elif action == 'settle':
-            if not child or args.async_id != (child['async_id'] or 'not-launched') or (not child['async_id'] and args.result == 'completed'):
+            record = find_child(s, args.async_id)
+            if not record or (not record['async_id'] and args.result == 'completed'):
                 raise ValueError('Cannot settle a different or missing child.')
-            child['result'] = args.result
-            s.setdefault('children', []).append(s.pop('child'))
+            record['result'] = args.result
+            if record is child:
+                s.setdefault('children', []).append(s.pop('child'))
+            else:
+                s['lanes'].remove(record)
+                s.setdefault('children', []).append(record)
             save(path, s)
         elif action == 'note':
             s.setdefault('notes', []).append(dict(at=now(), text=args.text))
@@ -337,7 +448,7 @@ def main():
             s.setdefault('reviews', []).append(dict(report=str(report), sha256=digest(report), outcome=args.outcome))
             s['stage'] = args.outcome
             save(path, s)
-    hint = 'Inspect the reserved child; reconcile its runtime status before continuing.' if s.get('child') else NEXT[s['stage']]
+    hint = 'Inspect the outstanding child; reconcile its runtime status before continuing.' if outstanding(s) else NEXT[s['stage']]
     print(json.dumps(dict(s, run=str(path), next=hint), indent=2))
 
 

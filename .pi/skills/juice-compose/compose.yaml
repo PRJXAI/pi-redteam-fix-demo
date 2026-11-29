@@ -18,6 +18,9 @@ services:
     entrypoint: []
     volumes:
       - "${BUILD_CONTEXT:?}:/juice-shop"
+      # Dependencies are keyed by the checkout's package.json digest, so a warm tree is
+      # reused by the next worktree instead of reinstalling for every finding.
+      - "${NODE_MODULES:-/tmp/juice-node-modules}:/juice-shop/node_modules"
       - juice-npm-cache:/root/.npm
 volumes:
   juice-npm-cache:

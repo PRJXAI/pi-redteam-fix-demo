@@ -43,7 +43,7 @@ class JournalTest(unittest.TestCase):
     def plan(self):
         (self.ws / 'FIX-INTAKE.md').write_text('Existing assessment')
         path = Path(json.loads(self.cli('open'))['run'])
-        (path / 'FIXPLAN.md').write_text('Reviewed regression plan')
+        (path / 'FIXPLAN.md').write_text('Reviewed regression plan\n\n| ID | Endpoint |\n|---|---|\n| F1 | GET /rest/products/search |\n| F2 | POST /rest/user/login |\n| F3 | GET /rest/basket |\n')
         self.cli('seal', '--run', path)
         return path
 
@@ -67,6 +67,55 @@ class JournalTest(unittest.TestCase):
         self.assertEqual([n['text'] for n in state['notes']],
                          ['no-delegation: subagent is not callable here', 'patch worker owns this step'])
         self.assertEqual(len(state['amendments']), 1)
+
+    def test_parallel_lanes_reserve_attach_and_settle(self):
+        run = self.plan()
+        self.assertEqual('/fixes apply', json.loads(self.cli('next', '--run', run))['next'])
+        self.cli('begin', '--run', run)
+        self.assertIn('worktree.sh create', json.loads(self.cli('next', '--run', run))['next'])
+        trees = {}
+        for fid in ('F1', 'F2', 'F3'):
+            tree = Path(str(self.repo) + '.fix-' + fid)
+            self.git('worktree', 'add', '-q', '-b', 'fix/delivery/' + fid, str(tree))
+            trees[fid] = tree
+        self.cli('reserve', '--run', run, 'patch', str(trees['F1']), '--lane', error='lane reservation needs')
+        for fid in ('F1', 'F2', 'F3'):
+            self.cli('reserve', '--run', run, 'patch', str(trees[fid]), '--finding', fid, '--lane')
+        self.cli('reserve', '--run', run, 'patch', str(trees['F1']), '--finding', 'F1', '--lane',
+                 error='already has an open lane')
+        state = json.loads(self.cli('status'))
+        self.assertEqual([lane['finding'] for lane in state['lanes']], ['F1', 'F2', 'F3'])
+        self.assertIsNone(state.get('child'))
+        self.assertIn('Outstanding child', json.loads(self.cli('next', '--run', run))['next'])
+        for fid in ('F1', 'F2', 'F3'):
+            self.cli('attach', '--run', run, 'lane-' + fid)
+        self.cli('settle', '--run', run, 'lane-F2', 'completed')
+        state = json.loads(self.cli('status'))
+        self.assertEqual([lane['finding'] for lane in state['lanes']], ['F1', 'F3'])
+        self.assertEqual([c['finding'] for c in state['children']], ['F2'])
+        self.cli('reserve', '--run', run, 'release', str(self.repo),
+                 error='outstanding child owns this step')
+        for fid in ('F1', 'F3'):
+            self.cli('settle', '--run', run, 'lane-' + fid, 'completed')
+        state = json.loads(self.cli('status'))
+        self.assertEqual(state['lanes'], [])
+        self.assertEqual([c['finding'] for c in state['children']], ['F2', 'F1', 'F3'])
+        self.assertIn('--finding F1 --lane', json.loads(self.cli('next', '--run', run))['next'])
+        self.git('commit', '-q', '--allow-empty', '-m', 'fix(F1): search escapes its quote')
+        self.assertIn('--finding F2 --lane', json.loads(self.cli('next', '--run', run))['next'])
+
+    def test_lane_reservation_waits_for_the_primary_slot(self):
+        run = self.plan()
+        self.cli('begin', '--run', run)
+        tree = Path(str(self.repo) + '.fix-F1')
+        self.git('worktree', 'add', '-q', '-b', 'fix/delivery/F1', str(tree))
+        self.cli('reserve', '--run', run, 'patch', str(tree), '--finding', 'F1')
+        self.cli('reserve', '--run', run, 'patch', str(tree), '--finding', 'F2', '--lane',
+                 error='outstanding child owns this step')
+        self.cli('settle', '--run', run, 'not-launched', 'failed')
+        second = Path(str(self.repo) + '.fix-F2')
+        self.git('worktree', 'add', '-q', '-b', 'fix/delivery/F2', str(second))
+        self.cli('reserve', '--run', run, 'patch', str(second), '--finding', 'F2', '--lane')
 
     def test_plan_amendment_needs_a_plan_and_a_permissible_stage(self):
         (self.ws / 'FIX-INTAKE.md').write_text('Existing assessment')
@@ -175,17 +224,56 @@ class JournalTest(unittest.TestCase):
 
     def test_setup_provides_child_roles(self):
         roles = json.loads(self.cli('agents'))['roles']
-        self.assertEqual(roles, {'delivery': ['scout', 'worker', 'reviewer'], 'assessment': ['assessor']})
+        self.assertEqual(roles, {'delivery': ['scout', 'worker', 'reviewer', 'verifier'], 'assessment': ['assessor']})
         self.assertEqual(json.loads(self.cli('agents'))['agents']['assessor']['state'], 'available')
         self.assertFalse((self.ws / '.pi/agents/assessor.md').exists())
         saved = json.loads(self.cli('redteam-model', 'provider/assessor'))
         self.assertEqual([Path(p).name for p in saved['provided']], ['assessor.md'])
         self.assertEqual(json.loads(self.cli('agents'))['agents']['assessor']['state'], 'provided')
+        self.assertEqual(json.loads(self.cli('agents'))['agents']['verifier']['state'], 'available')
+        self.assertEqual([Path(p).name for p in json.loads(self.cli('model', 'provider/example'))['provided']],
+                         ['verifier.md'])
+        self.assertEqual(json.loads(self.cli('agents'))['agents']['verifier']['state'], 'provided')
         (self.ws / '.pi/agents/assessor.md').write_text('operator brief')
         self.assertEqual(json.loads(self.cli('agents'))['agents']['assessor']['state'], 'customized')
-        self.assertEqual(json.loads(self.cli('model', 'provider/example'))['provided'], [])
         self.assertEqual(json.loads(self.cli('model'))['model'], 'provider/example')
         self.assertEqual(json.loads(self.cli('redteam-model'))['redteam_model'], 'provider/assessor')
+
+    def test_lanes_run_in_parallel_and_the_journal_names_the_next_step(self):
+        (self.ws / 'FIX-INTAKE.md').write_text('Existing assessment')
+        run = Path(json.loads(self.cli('open'))['run'])
+        (run / 'FIXPLAN.md').write_text('| F1 | search |\n| F2 | basket |')
+        self.cli('seal', '--run', run)
+        self.cli('begin', '--run', run)
+        for name in ('F1', 'F2'):
+            self.git('worktree', 'add', '-q', '-b', f'fix/delivery/{name}', str(Path(str(self.repo) + '.fix-' + name)))
+        self.assertIn('patch', json.loads(self.cli('next', '--run', run))['next'])
+        for name, async_id in (('F1', 'lane-1'), ('F2', 'lane-2')):
+            state = json.loads(self.cli('reserve', '--run', run, 'patch', Path(str(self.repo) + '.fix-' + name),
+                                        '--finding', name, '--lane'))
+            self.assertEqual(sorted(c['finding'] for c in state['lanes']),
+                             ['F1'] if name == 'F1' else ['F1', 'F2'])
+            self.assertIsNone(state.get('child'))
+            self.cli('attach', '--run', run, async_id)
+        self.cli('reserve', '--run', run, 'patch', Path(str(self.repo) + '.fix-F1'),
+                 '--finding', 'F1', '--lane', error='already has an open lane')
+        self.cli('reserve', '--run', run, 'release', self.repo, error='outstanding child')
+        self.assertIn('Outstanding child', json.loads(self.cli('next', '--run', run))['next'])
+        self.cli('settle', '--run', run, 'lane-1', 'completed')
+        state = json.loads(self.cli('status'))
+        self.assertEqual([c['finding'] for c in state['lanes']], ['F2'])
+        self.assertEqual([c['finding'] for c in state['children']], ['F1'])
+        self.cli('settle', '--run', run, 'lane-2', 'completed')
+        self.assertFalse(json.loads(self.cli('status')).get('lanes'))
+
+    def test_assessment_lanes_scope_to_the_checkout(self):
+        (self.ws / 'FIX-INTAKE.md').write_text('Existing assessment')
+        run = Path(json.loads(self.cli('open'))['run'])
+        self.git('worktree', 'add', '-q', '-b', 'fix/delivery/F1', str(Path(str(self.repo) + '.fix-F1')))
+        state = json.loads(self.cli('reserve', '--run', run, 'inspect', self.repo, '--finding', 'SEARCH', '--lane'))
+        self.assertEqual(state['lanes'][0]['finding'], 'SEARCH')
+        self.cli('reserve', '--run', run, 'inspect', Path(str(self.repo) + '.fix-F1'),
+                 '--finding', 'AUTH', '--lane', error='recorded checkout')
 
     def test_workspace_pins_no_model_id(self):
         settings = json.loads((Path(__file__).resolve().parents[1] / '.pi/settings.json').read_text())
@@ -230,6 +318,34 @@ class JournalTest(unittest.TestCase):
         self.git('switch', '-qc', 'other')
         self.cli('begin', '--run', run, error='branch or HEAD changed')
         self.assertEqual(json.loads(self.cli('status'))['stage'], 'planned')
+
+    def test_model_spec_accepts_a_thinking_level(self):
+        self.assertIn('"model": "anthropic/claude-opus-4:high"', self.cli('model', 'anthropic/claude-opus-4:high'))
+        self.assertIn('"model_level": "high"', self.cli('model'))
+        self.assertEqual(json.loads(self.cli('redteam-model'))['model'], 'anthropic/claude-opus-4:high')
+        self.assertIn('"model_level": "high"', self.cli('redteam-model'))
+        self.cli('model', 'inherit')
+        self.assertIn('"model": null', self.cli('model'))
+        self.assertIn('"model_level": null', self.cli('model'))
+        # An unrecognised suffix belongs to the model id; only the seven levels are split off.
+        self.cli('model', 'provider/model:ultra')
+        self.assertEqual(json.loads(self.cli('model'))['model'], 'provider/model:ultra')
+        self.assertIn('"model_level": null', self.cli('model'))
+        self.cli('model', 'in:valid', error='Expected the delivery model as provider/model')
+        self.cli('model', 'x:1/model:high', error='Expected the delivery model as provider/model')
+        self.assertEqual(json.loads(self.cli('model'))['model'], 'provider/model:ultra')
+
+    def test_redteam_model_spec_accepts_a_thinking_level(self):
+        out = self.cli('redteam-model', 'openrouter/xyz-1:low')
+        self.assertIn('"redteam_model": "openrouter/xyz-1:low"', out)
+        self.assertIn('"redteam_model_level": "low"', out)
+        self.assertIn('"assessment": ["assessor"]', out)
+        # The delivery preference is independent of the assessment preference.
+        self.assertIn('"model": null', self.cli('model'))
+        self.cli('redteam-model', 'in:valid', error='Expected the assessment model as provider/model')
+        self.assertEqual(json.loads(self.cli('redteam-model'))['redteam_model'], 'openrouter/xyz-1:low')
+        self.cli('redteam-model', 'inherit')
+        self.assertIn('"redteam_model": null', self.cli('redteam-model'))
 
 
 if __name__ == '__main__':

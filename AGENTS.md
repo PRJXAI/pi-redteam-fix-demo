@@ -13,7 +13,7 @@ For Pi setup and operation, follow the requested step in [llms.txt](llms.txt). F
 ## Delivery principles
 
 - Planning records a proposal. Explicit operator approval authorizes patching and rebuilding the application.
-- The supervising Pi session owns the journal and integrates one reviewed finding at a time. Each patch starts from the previous integrated commit.
+- The supervising Pi session owns the journal and integrates one reviewed finding at a time. Each patch starts from the previous integrated commit. Findings the plan marks independent may patch in parallel lanes; only the release worker builds an image.
 - Delegation is the default: each phase runs in a reserved child on the saved delivery model. When the `subagent` tool is not callable, the parent does that role's work in-session, journals the reason with `journal note`, and says the saved model is not in effect.
 - Application commands run in the container from the workspace Compose file. The host runs only Git, the helpers and the journal.
 - Intake evidence describes the assessed build. Verification requires independent results for the exact shipped commit, covering both the fix and normal behavior for every shipped finding. `VALIDATION.md` requests that evidence. [Report handoff formats](docs/report-handoff.md)

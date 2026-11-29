@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 fail() { printf '%s\n' "$*" >&2; exit 1; }
-[[ $# == 2 ]] || fail 'Usage: compose.sh baseline|build|start|stop JUICE_SHOP_CHECKOUT'
+[[ $# == 2 || ( $# == 3 && $1 == test ) ]] || fail 'Usage: compose.sh baseline|build|start|stop CHECKOUT | test CHECKOUT "CONTAINER COMMAND"'
 action=$1
 repo=$(cd -- "$2" && pwd -P)
 skill=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
@@ -13,7 +13,21 @@ JUICE_PORT=${JUICE_PORT:-3000}
 [[ $JUICE_PORT =~ ^[1-9][0-9]{0,4}$ && $JUICE_PORT -le 65535 ]] || fail 'Invalid JUICE_PORT'
 JUICE_BIND=${JUICE_BIND:-0.0.0.0}
 [[ $JUICE_BIND =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$|^[0-9A-Fa-f:]+$ ]] || fail 'JUICE_BIND must be an IP address (0.0.0.0 publishes on all interfaces; 127.0.0.1 restricts to loopback)'
-export FIX_SHA CHECKOUT_KEY BUILD_CONTEXT JUICE_PORT JUICE_BIND
+# One dependency tree per package.json digest, reused across worktrees and lanes.
+deps_source=$repo/package.json
+[[ -f $deps_source ]] || deps_source=$repo
+deps_key=$(shasum -a 256 "$deps_source" | cut -c1-16)
+deps_root=${JUICE_DEPS_CACHE:-$HOME/.cache/pi-juice-shop}
+deps_mode=${JUICE_DEPS:-cache}
+[[ $deps_mode == cache || $deps_mode == clean ]] || fail 'JUICE_DEPS must be cache (reuse the warm tree) or clean (prove the install is absent)'
+if [[ $deps_mode == clean ]]; then
+  # A dependency change invalidates the warm tree: install into a fresh directory.
+  NODE_MODULES=${NODE_MODULES:-$deps_root/node-modules-clean-$$-$deps_key}
+else
+  NODE_MODULES=${NODE_MODULES:-$deps_root/node-modules-$deps_key}
+fi
+mkdir -p "$NODE_MODULES"
+export FIX_SHA CHECKOUT_KEY BUILD_CONTEXT JUICE_PORT JUICE_BIND NODE_MODULES
 # A remote daemon would publish on a different host than the readiness check.
 if [[ -n ${DOCKER_CONTEXT:-} || -z ${DOCKER_HOST:-} ]]; then
   endpoint=$(docker context inspect --format '{{(index .Endpoints "docker").Host}}')
@@ -49,6 +63,14 @@ fi
 case $action in
   build)
     build_image
+    ;;
+  test)
+    # Checks run against the working tree, which is dirty while a patch worker edits.
+    # The container is root, so hand ownership back to the caller's own ids; doing it in
+    # the same shell means a failed check cannot leave a root-owned tree for
+    # worktree.sh cleanup to report as retained.
+    cmd=${3:?Pass the check command to run in the container}
+    dc run --rm -T test sh -c "( $cmd ); rc=\$?; chown -R $(id -u):$(id -g) /juice-shop; exit \$rc"
     ;;
   start|reuse)
     # Refuse registry fallback. A build for this exact commit must already exist.

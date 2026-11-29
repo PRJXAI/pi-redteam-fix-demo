@@ -10,19 +10,20 @@ Run `journal begin --run "$run"`. Stop if it refuses a changed plan, intake file
 
 Use the [finding-worktree helper](../finding-worktree/SKILL.md).
 
-1. The parent creates the finding tree from the current integration tip. The patch worker edits, tests and commits only in the returned tree.
+1. The parent creates the finding tree from the current integration tip. The patch worker edits, tests and commits only in the returned tree. Findings the plan marks independent may run as parallel lanes: create one tree per finding and reserve each patch child with `journal reserve --lane`; the parent still integrates one accepted SHA at a time, in plan order.
 2. Fix the underlying contract and document any intentional behavior change. Include a defensive regression and an ordinary-use case. If a previous fix covers this row, add its distinct regression coverage. Keep the patch scoped.
-3. Record the actual check commands and outcomes. On failure retain the tree and report the blocker. On success inspect the staged diff and commit the fix and tests as `fix(Fn): <root cause>`. Record the SHA and changed paths.
-4. Obtain a fresh `inspect` review of that commit. After acceptance, the parent runs `worktree.sh merge REPO DELIVERY_BRANCH ID REVIEWED_SHA` with the full SHA the reviewer accepted, then `worktree.sh cleanup REPO DELIVERY_BRANCH ID`. Record both outcomes. A changed tip needs a fresh review. On failure report the last integrated SHA and remaining tree. Release the full accepted batch.
+3. Run the checks in the container through `compose.sh test <worktree> "<command>"`, which reuses the shared dependency cache and restores ownership afterwards; use a bare `npm ci` only when that cache is cold. Before committing, pass the self-check gate: no stale snippet or label for the fixed route remains in the staged diff, every test you changed and every test the plan names passes in this worktree, and at least one test fails on the recorded base SHA and passes on your commit — the differential that proves the fix. A gate that fails means you fix it or report `BLOCKED:` with the failing check; you do not commit a known-failing check.
+4. Record the actual check commands and outcomes. On failure retain the tree and report the blocker. On success inspect the staged diff and commit the fix and tests as `fix(Fn): <root cause>`. Record the SHA and changed paths.
+5. Obtain a fresh `inspect` review of that commit. After acceptance, the parent runs `worktree.sh merge REPO DELIVERY_BRANCH ID REVIEWED_SHA` with the full SHA the reviewer accepted, then `worktree.sh cleanup REPO DELIVERY_BRANCH ID`. A lane whose commit is not a descendant of the current tip is moved onto it with `worktree.sh rebase` before that merge. Record both outcomes. A changed tip needs a fresh review. On failure report the last integrated SHA and remaining tree. Release the full accepted batch.
 
 ## Release and hand off
 
 After all planned commits integrate, the release worker runs the combined checks on the delivery branch. Successful checks and new fix commits authorize the [juice-compose helper](../juice-compose/SKILL.md) to build and then start that revision locally. A failed build or readiness check leaves the run in delivery. Keep Git integration local.
 
-Record original/shipped SHAs, branch, deployment URL, image, container and per-ID tests in `FIXREPORT.md`. Pass the actual successful `Ready:` line as one quoted argument to `journal ship --run "$run" "$ready_line"`. Give the operator the report and generated `VALIDATION.md` to arrange independent validation. Readiness establishes the shipped stage.
+Record original/shipped SHAs, branch, deployment URL, image, container and per-ID tests in `FIXREPORT.md`. Pass the actual successful `Ready:` line as one quoted argument to `journal ship --run "$run" "$ready_line"`. Give the operator the report and generated `VALIDATION.md` to arrange independent validation; the `validation` child on the saved model may produce that report. Readiness establishes the shipped stage.
 
 ## Execution venue
 
-Run the plan's test and build commands inside the container from the Compose skill's `test` service; never install dependencies or build on the host. The Docker Compose build of the tested commit is required before `journal ship`, and readiness comes from the helper's `Ready:` line.
+Run the plan's test and build commands inside the container from the Compose skill's `test` service; never install dependencies or build on the host. The Docker Compose build of the tested commit is required before `journal ship`, and readiness comes from the helper's `Ready:` line. Keep the dependency cache warm by leaving `JUICE_DEPS` at its default `cache`; set `JUICE_DEPS=clean` when a dependency change must invalidate it.
 
 The container leaves root-owned build products in the tree. Hand ownership back inside the container before `worktree.sh cleanup`, for example `sh -c 'chown -R $(id -u):$(id -g) /juice-shop'` as the last command of the check. When cleanup still reports a retained tree, delete that directory and run cleanup again: the retry finishes the retirement and never rewrites Git history.

@@ -54,20 +54,33 @@ for id in F1 F2; do
 done
 
 # A container can leave build products the current user cannot unlink. Git then removes
-# the worktree registration but not the directory: cleanup retires the branch, reports
-# the retained tree, and reports completion after the operator deletes that directory.
+# the worktree registration but not the directory: cleanup retires the merged branch,
+# reports the retained tree, and reports completion after the operator deletes it.
 tree=$("$wtctl" create "$repo" delivery F3)
 printf 'F3\n' > "$tree/F3"
 git -C "$tree" add F3 && git -C "$tree" commit -qm 'fix(F3): fixture'
 "$wtctl" merge "$repo" delivery F3 "$(git -C "$tree" rev-parse HEAD)"
 mkdir "$tree/ignored" && printf 'root-owned\n' > "$tree/ignored/lock" && chmod 500 "$tree/ignored"
 reject "$wtctl" cleanup "$repo" delivery F3
-git -C "$repo" show-ref --verify refs/heads/fix/delivery/F3 >/dev/null
+[[ -d $tree/ignored ]] || { echo 'expected the retained tree' >&2; exit 1; }
+reject git -C "$repo" show-ref --verify refs/heads/fix/delivery/F3
 chmod 755 "$tree/ignored"
 reject "$wtctl" cleanup "$repo" delivery F3
-reject git -C "$repo" show-ref --verify refs/heads/fix/delivery/F3
 rm -rf "$tree"
 "$wtctl" cleanup "$repo" delivery F3
+
+# Parallel lanes patch the same tip. Integration stays one commit at a time: the first
+# lane merges directly, the second is rebased onto the new tip before its merge.
+tree4=$("$wtctl" create "$repo" delivery F4)
+lane=$("$wtctl" create "$repo" delivery F5)
+printf 'F4\n' > "$tree4/F4" && git -C "$tree4" add F4 && git -C "$tree4" commit -qm 'fix(F4): fixture'
+printf 'F5\n' > "$lane/F5" && git -C "$lane" add F5 && git -C "$lane" commit -qm 'fix(F5): fixture'
+"$wtctl" merge "$repo" delivery F4 "$(git -C "$tree4" rev-parse HEAD)" >/dev/null
+reject "$wtctl" merge "$repo" delivery F5 "$(git -C "$lane" rev-parse HEAD)"
+[[ $("$wtctl" rebase "$repo" delivery F5) == $(git -C "$lane" rev-parse HEAD) ]]
+"$wtctl" merge "$repo" delivery F5 "$(git -C "$lane" rev-parse HEAD)" >/dev/null
+"$wtctl" cleanup "$repo" delivery F4 >/dev/null && "$wtctl" cleanup "$repo" delivery F5 >/dev/null
+[[ -f $repo/F4 && -f $repo/F5 ]]
 
 mkdir "$tmp/bin"
 unset DOCKER_HOST DOCKER_CONTEXT RUNNING_IMAGE STATE BOUND_PORT FAIL_BUILD STANDALONE_ONLY
@@ -93,6 +106,7 @@ shift 6
 printf "%s\n" "$*" >> "$LOG"
 case "$*" in
   "build juice-shop") [[ -z ${FAIL_BUILD:-} && $FIX_SHA == "$EXPECTED_SHA" && -f $BUILD_CONTEXT/F2 && ! -e $BUILD_CONTEXT/.git && ! -e $BUILD_CONTEXT/ignored ]];;
+  run\ --rm\ -T\ test\ sh\ -c\ *) printf 'test %s\n' "${@: -1}" >> "$LOG";;
   "ps -q juice-shop") if [[ -z ${STATE:-} || -e ${STATE:-} ]]; then echo abcdef012345; fi;;
   "port juice-shop 3000") echo "${JUICE_BIND:-0.0.0.0}:${BOUND_PORT:-3031}";;
   "up -d --no-build --pull never --force-recreate juice-shop")
@@ -136,6 +150,19 @@ grep -qx standalone "$LOG"
 grep -qx 'build juice-shop' "$LOG" && grep -qx down "$LOG" || exit 1
 JUICE_PORT=0 reject "$ctl" start "$repo"
 DOCKER_HOST=ssh://remote reject "$ctl" start "$repo"
+# A container check reuses the dependency volume keyed to package.json, hands the tree
+# back to the caller's own ids, and keeps the check's exit status even when it exits.
+: > "$LOG"
+deps=$tmp/deps-cache
+JUICE_DEPS_CACHE=$deps "$ctl" test "$repo" "npm run test:api" >/dev/null
+grep -qx 'test ( npm run test:api ); rc=$?; chown -R '"$(id -u):$(id -g)"' /juice-shop; exit $rc' "$LOG"
+[[ $(find "$deps" -maxdepth 1 -type d -name 'node-modules-*' | wc -l) == 1 ]]
+JUICE_DEPS_CACHE=$deps "$ctl" test "$repo" "npm run test:docker" >/dev/null
+[[ $(find "$deps" -maxdepth 1 -type d -name 'node-modules-*' | wc -l) == 1 ]]
+grep -q 'chown -R' "$LOG" || exit 1
+JUICE_DEPS_CACHE=$deps JUICE_DEPS=clean "$ctl" test "$repo" "npm ci" >/dev/null
+[[ $(find "$deps" -maxdepth 1 -type d -name 'node-modules-*' | wc -l) == 2 ]]
+JUICE_DEPS=bogus reject "$ctl" test "$repo" "npm ci"
 # Exercise the public bootstrap with a local Git mirror; never hit GitHub.
 unset JUICE_BIND
 export GIT_CONFIG_GLOBAL="$tmp/gitconfig" STATE="$tmp/running"

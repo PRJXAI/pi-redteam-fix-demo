@@ -33,7 +33,7 @@ delivery, and /redteam setup for assessment. Wait for my reply. I can
 say “keep current” or use the pickers I want and then say “continue setup”.
 
 After my choice, check the prerequisites, install pi-subagents locally if
-missing, and verify that the scout, worker and reviewer are available.
+missing, and verify that the scout, worker, reviewer and verifier are available.
 Report the saved delivery and assessment model preferences separately.
 
 Run ./scripts/start-demo.sh yourself to start or reuse ../juice-shop with
@@ -50,16 +50,17 @@ When Pi prompts you, type these commands in the **same Pi session**.
 | What you’re configuring | What to do in Pi |
 |---|---|
 | The model answering you | Type `/model` to choose from the available models, or tell Pi to keep the current one. |
-| The model used by delivery workers | Type `/fixes setup`. Use the arrow keys and Enter to select a model, keep the saved choice, or choose `inherit` to use each worker’s configured default. The choice is saved for the `scout`, `worker` and `reviewer` children that `/fixes` dispatches. |
-| The assessment-model preference | `/redteam setup` has its own saved preference and provides the `assessor` child role the assessment dispatches. The demo’s documented configuration uses an open-weight model for this role. |
+| The model used by delivery workers | Type `/fixes setup`. Use the arrow keys and Enter to select a model, then a thinking level (or the model’s default), keep the saved choice, or choose `inherit` to use each worker’s configured default. The choice is saved for the `scout`, `worker`, `reviewer` and `verifier` children that `/fixes` dispatches. |
+| The assessment-model preference | `/redteam setup` has its own saved preference and provides the `assessor` child role the assessment dispatches. The demo’s documented configuration uses an open-weight model for this role. Like the other picker, it also chooses the model’s thinking level. |
 | A newly installed extension | Type `/reload` if Pi asks to load it. Installing `pi-subagents` into an already-recorded session needs `"toolActivation": "eager"` merged into `~/.pi/agent/extensions/subagent/config.json`, then a Pi restart and `/reload`, before the `subagent` tool is callable. |
 | Delegation is unavailable | Pi says so and works in this session instead of spawning children. The `/fixes setup` model is then not in effect: it reaches a child as a per-run override. Restart Pi after the `toolActivation` change to get delegation back. |
 
-The workspace pickers show models in Pi’s active scope, or all available provider models if no scope is set. When you finish choosing models, type `continue setup` once. To keep all current choices, reply `keep current`. Pi then checks prerequisites and starts the baseline.
+The workspace pickers show models in Pi’s active scope, or all available provider models if no scope is set, and ask for the thinking level of a selected model. When you finish choosing the model and its level, type `continue setup` once. To keep all current choices, reply `keep current`. Pi then checks prerequisites and starts the baseline.
 
-The repository pins no model id. `.pi/settings.json` only declares the local `pi-subagents` package; each picker saves its preference in the gitignored `.pi/fix-delivery.json`, and every child receives that saved model as a per-run override. Setup also provides the project child role from the skill bundle. Check the roster with `python3 .pi/skills/fix-delivery/scripts/run.py agents`.
+The repository pins no model id. `.pi/settings.json` only declares the local `pi-subagents` package; each picker saves its preference in the gitignored `.pi/fix-delivery.json`, and every child receives that saved model as a per-run override. Setup also provides the project child roles from the skill bundle. Check the roster with `python3 .pi/skills/fix-delivery/scripts/run.py agents`.
 
-Delivery runs the plan's tests and builds inside the container from the workspace Compose file, never with host `npm`: a fresh Juice Shop clone has no `node_modules`, no tracked lockfile and no built frontend. Pi records any change of test or build approach in the journal, so the shipped evidence still matches the plan you approved.
+Delivery runs the plan's tests and builds inside the container from the workspace Compose file, never with host `npm`: a fresh Juice Shop clone has no `node_modules`, no tracked lockfile and no built frontend. That container reuses a dependency cache keyed to the checkout's `package.json`, so the first finding worktree pays the install and the others reuse it; set `JUICE_DEPS=clean` when a dependency change must invalidate it. Pi records any change of test or build approach in the journal, so the shipped evidence still matches the plan you approved.
+Findings that the plan marks independent patch in parallel lanes, one worktree each, while integration stays one accepted commit at a time in plan order. That is where the delivery clock goes: the serial version of three findings costs one install, one review cycle and one patch after another, whereas lanes overlap the patching and the container checks. `journal next` prints the exact next command for the saved stage, so the supervisor does not have to reconstruct the sequence.
 
 When you have a completed intake for the checked-out revision, run this in Pi to produce a plan. If the report is elsewhere, substitute its path.
 
@@ -72,10 +73,10 @@ When you have a completed intake for the checked-out revision, run this in Pi to
 | When | Command | Result |
 |---|---|---|
 | Check progress | `/fixes status` | See stage, artifact, worker status and next action. |
-| You have reviewed and approved the sealed plan | `/fixes apply` | Pi patches and reviews one finding at a time, runs combined checks in the container and ships the tested commit. |
+| You have reviewed and approved the sealed plan | `/fixes apply` | Pi patches independent findings in parallel worktrees, reviews and integrates one commit at a time, runs combined checks in the container and ships the tested commit. |
 | Independent results are available | `/fixes review "independent-results.md"` | Pi records verification or the findings that still need follow-up. |
 
-Give the independent reviewer `FIXREPORT.md` and `VALIDATION.md` from the run directory. Results must identify the shipped SHA and cover each fix and its normal behavior. [Report handoff formats](docs/report-handoff.md)
+Give the independent reviewer `FIXREPORT.md` and `VALIDATION.md` from the run directory, or let the `verifier` child produce that report by exercising the shipped build. Results must identify the shipped SHA and cover each fix and its normal behavior. [Report handoff formats](docs/report-handoff.md)
 
 When review is complete, stop this checkout’s service from the terminal.
 

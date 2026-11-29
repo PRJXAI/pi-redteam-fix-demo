@@ -10,13 +10,26 @@ import picker from '../.pi/extensions/fixes-picker.js';
 const journal = '.pi/skills/fix-delivery/scripts/run.py';
 const script = fileURLToPath(new URL(`../${journal}`, import.meta.url));
 
-const runSetup = async (t, { name, command, setup, ordinary }) => {
+const runSetup = async (t, { name, command, setup, title, ordinary }) => {
   const cwd = await mkdtemp(join(tmpdir(), `picker-${name}-`));
   t.after(() => rm(cwd, { recursive: true, force: true }));
   const saved = () => JSON.parse(execFileSync('python3', [script, command], { cwd }))[name];
   const notifications = [];
   const writes = [];
-  const dispatch = async (text, select) => {
+  const specs = ['test/example', 'test/other', 'test/plain'];
+  const models = [
+    { provider: 'test', id: 'example' },
+    { provider: 'test', id: 'other' },
+    { provider: 'test', id: 'plain', reasoning: false },
+  ];
+  const modelRowsFor = (current) => [
+    `Keep current: ${current}`,
+    ...['inherit', ...specs].filter((spec) => spec !== current),
+  ];
+  const levelRows = ['default', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh'];
+  const levelTitle = `${title} — thinking level`;
+
+  const dispatch = async (text, choose) => {
     let input;
     picker({
       on: (event, handler) => { assert.equal(event, 'input'); input = handler; },
@@ -26,37 +39,83 @@ const runSetup = async (t, { name, command, setup, ordinary }) => {
         return { code: 0, stdout: execFileSync(bin, [script, action, ...args], opts).toString() };
       },
     });
-    return input({ source: 'interactive', text }, {
+    const selects = [];
+    await input({ source: 'interactive', text }, {
       cwd, mode: 'tui', isProjectTrusted: () => true, scopedModels: [],
-      modelRegistry: { getAvailable: () => [{ provider: 'test', id: 'example' }] },
-      ui: { select, notify: (text, level) => notifications.push({ text, level }) },
+      modelRegistry: { getAvailable: () => models },
+      ui: {
+        select: async (selTitle, rows) => { selects.push({ title: selTitle, rows }); return choose(selTitle, rows); },
+        notify: (text, level) => notifications.push({ text, level }),
+      },
     });
+    return selects;
   };
-  const slash = setup.split(' ')[0];
-  const handled = { action: 'handled' };
-  assert.equal(await dispatch(ordinary, assert.fail), undefined);
-  assert.equal(await dispatch(`${setup} extra`, assert.fail), undefined);
-  assert.deepEqual(await dispatch(setup, (_, rows) => {
-    assert.deepEqual(rows, ['Keep current: inherit', 'test/example']); return rows[1];
-  }), handled);
+
+  const chooseModel = (spec, level = 'default') => (selTitle, rows) =>
+    selTitle === title ? spec : selTitle === levelTitle ? level : assert.fail(`unexpected select: ${selTitle}`);
+  const choose = (spec, level) => (selTitle, rows) =>
+    selTitle === title ? rows.find((row) => row === spec)
+    : selTitle === levelTitle ? rows.find((row) => row === level)
+    : assert.fail(`unexpected select: ${selTitle}`);
+
+  // Out-of-scope inputs never touch the UI or the journal.
+  assert.deepEqual(await dispatch(ordinary, () => assert.fail('no select expected')), []);
+  assert.deepEqual(await dispatch(`${setup} extra`, () => assert.fail('no select expected')), []);
+  assert.equal(notifications.length, 0);
+
+  // A concrete model is followed by a thinking-level question; the level is saved as a :level suffix.
+  let selects = await dispatch(setup, choose('test/example', 'medium'));
+  assert.deepEqual(selects.map(({ title: sel, rows }) => [sel, rows]), [[title, modelRowsFor('inherit')], [levelTitle, levelRows]]);
+  assert.deepEqual(writes, ['test/example:medium']);
+  assert.equal(saved(), 'test/example:medium');
+  assert.match(notifications.at(-1).text, /model saved: test\/example:medium$/);
+
+  // Choosing the model's default keeps the saved model without a suffix.
+  selects = await dispatch(setup, choose('test/example', 'default'));
+  assert.deepEqual(selects.map(({ title: sel }) => sel), [title, levelTitle]);
+  assert.deepEqual(writes, ['test/example:medium', 'test/example']);
   assert.equal(saved(), 'test/example');
-  assert.deepEqual(await dispatch(`${slash}  setup`, (_, rows) => rows[0]), handled);
-  assert.deepEqual(await dispatch(setup, () => undefined), handled);
+  assert.match(notifications.at(-1).text, /model saved: test\/example$/);
+
+  // Cancelling the level question saves nothing and keeps the previous choice.
+  const before = notifications.length;
+  selects = await dispatch(setup, (selTitle, rows) => (selTitle === title ? 'test/other' : undefined));
+  assert.equal(selects.length, 2);
   assert.equal(saved(), 'test/example');
-  assert.deepEqual(await dispatch(setup, (_, rows) => rows.find(row => row === 'inherit')), handled);
+  assert.equal(notifications.length, before + 1);
+  assert.match(notifications.at(-1).text, /cancelled/);
+
+  // Keeping the saved choice never asks for a level.
+  selects = await dispatch(setup, (selTitle, rows) => rows[0]);
+  assert.deepEqual(selects.map(({ title: sel, rows }) => [sel, rows]), [[title, modelRowsFor('test/example')]]);
+  assert.equal(saved(), 'test/example');
+  assert.match(notifications.at(-1).text, /model unchanged: test\/example$/);
+
+  // A non-reasoning model is saved as-is: no level exists to choose.
+  selects = await dispatch(setup, choose('test/plain'));
+  assert.deepEqual(selects.map(({ title: sel, rows }) => [sel, rows]), [[title, modelRowsFor('test/example')]]);
+  assert.equal(saved(), 'test/plain');
+
+  // inherit clears the override.
+  selects = await dispatch(setup, choose('inherit'));
+  assert.equal(selects.length, 1);
   assert.equal(saved(), null);
-  assert.deepEqual(writes, ['test/example', 'inherit']);
-  assert.deepEqual(notifications.map(({ level }) => level), ['info', 'info', 'info', 'info']);
-  assert.match(notifications[0].text, /saved: test\/example/);
-  assert.match(notifications[1].text, /unchanged: test\/example/);
-  assert.match(notifications[2].text, /cancelled/);
-  assert.match(notifications[3].text, /saved: inherit/);
+  assert.match(notifications.at(-1).text, /model saved: inherit$/);
+  assert.deepEqual(writes, ['test/example:medium', 'test/example', 'test/plain', 'inherit']);
+  assert.ok(notifications.every(({ level }) => level === 'info'));
+
+  // Cancelling the model question writes nothing.
+  selects = await dispatch(setup, () => undefined);
+  assert.equal(saved(), null);
+  assert.match(notifications.at(-1).text, /cancelled/);
 };
 
-test('fixes setup picker saves, keeps and clears the delivery model', t => runSetup(t, {
-  name: 'model', command: 'model', setup: '/fixes setup', ordinary: '/fixes status',
+test('fixes setup picker saves, keeps, levels and clears the delivery model', t => runSetup(t, {
+  name: 'model', command: 'model', setup: '/fixes setup',
+  title: 'Model for remediation and report-review workers', ordinary: '/fixes status',
 }));
 
-test('redteam setup picker saves, keeps and clears the assessment model', t => runSetup(t, {
-  name: 'redteam_model', command: 'redteam-model', setup: '/redteam setup', ordinary: '/redteam model',
+test('redteam setup picker saves, keeps, levels and clears the assessment model', t => runSetup(t, {
+  name: 'redteam_model', command: 'redteam-model', setup: '/redteam setup',
+  title: 'Model for offensive assessment workers', ordinary: '/redteam model',
 }));
