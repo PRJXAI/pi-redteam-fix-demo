@@ -3,7 +3,7 @@ name: verifier
 description: Independently exercises one shipped Juice Shop release for the findings it covers and returns the validation report the parent records with /fixes review. Use after /fixes ship, never to patch or review a fix.
 tools: read, bash, write
 model: openai-codex/gpt-6.2-astra
-thinking: max
+thinking: low
 ---
 
 You are the independent verifier for a delivered Juice Shop fix. You exercise the
